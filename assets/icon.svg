@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF6A55"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <line x1="452" y1="132" x2="152" y2="432" stroke="#000" stroke-width="50" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <g id="mark">
+    <g mask="url(#cut)">
+      <path fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round" d="M138 400V238C138 164 190 108 256 108S374 164 374 238V400L340 368L306 400L272 368L238 400L204 368L172 400Z"/>
+      <circle cx="208" cy="236" r="21" fill="#B15FD8"/>
+      <circle cx="288" cy="236" r="21" fill="#B15FD8"/>
+    </g>
+    <line x1="452" y1="132" x2="152" y2="432" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Insta Clean NoBS - clean ghost followers, no server</title>
+<meta name="description" content="An open-source userscript that runs inside instagram.com, finds ghost followers with an explainable score, and removes them slowly on a schedule. No server, no password sharing.">
+<meta name="theme-color" content="#8b5cf6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta property="og:title" content="Insta Clean NoBS">
+<meta property="og:description" content="Clean ghost followers. No server. No BS.">
+<meta property="og:image" content="https://amirhp-com.github.io/insta-clean-nobs/icons/icon-512.png">
+<meta property="og:url" content="https://amirhp-com.github.io/insta-clean-nobs/">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icons/icon-192.png" alt="" width="30" height="30"><span>Insta Clean NoBS</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="guide.html">Guide</a>
+      <a href="viewer.html">Viewer</a>
+      <a class="gh" href="https://github.com/amirhp-com/insta-clean-nobs">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">Open source userscript</p>
+      <h1>Clean <span class="g">ghost followers.</span> No server. No BS.</h1>
+      <p class="lead">Scans your followers from inside your own browser, scores each one with reasons you can read, and removes the ones you approve at a pace Instagram tolerates.</p>
+      <div class="cta">
+        <a class="btn primary" href="guide.html">Install
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></a>
+        <a class="btn" href="https://github.com/amirhp-com/insta-clean-nobs">View on GitHub</a>
+      </div>
+      <p class="fine">Free, MIT licensed. iPhone, Android and desktop. Cleaning is slow on purpose: weeks, not minutes.</p>
+    </div>
+
+    <div class="swipe-card" role="img" aria-label="Illustration: a review list where three low-engagement accounts are flagged with reasons and struck out by a diagonal swipe">
+      <header><b>Review</b><span>3 of 4,812 followers shown</span></header>
+      <div class="row ghost">
+        <span class="av">DV</span>
+        <span class="who"><b>daily.vibes.77</b><span class="chips"><span class="chip">no posts</span><span class="chip">never engaged</span></span></span>
+        <span class="score">91</span>
+      </div>
+      <div class="row ghost">
+        <span class="av">PR</span>
+        <span class="who"><b>promo_deals_hub</b><span class="chips"><span class="chip">follows 7,200</span><span class="chip">no avatar</span></span></span>
+        <span class="score">88</span>
+      </div>
+      <div class="row ghost">
+        <span class="av">LK</span>
+        <span class="who"><b>lk_archive</b><span class="chips"><span class="chip">last post 2021</span><span class="chip">never engaged</span></span></span>
+        <span class="score">74</span>
+      </div>
+      <div class="row">
+        <span class="av">MN</span>
+        <span class="who"><b>mina.nz</b><span class="chips"><span class="chip safe">mutual</span><span class="chip safe">DM contact</span></span></span>
+        <span class="score">6</span>
+      </div>
+      <svg class="slash" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="slash-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a55"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+        <line x1="94" y1="22" x2="8" y2="70" vector-effect="non-scaling-stroke"/>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="screens" aria-labelledby="screens-h">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="screens-h">What it looks like</h2><p>The panel opens on top of instagram.com. Everything below runs in your tab.</p></div>
+    <div class="shots">
+      <figure class="shot"><img src="img/screen-review.png" width="780" height="1688" loading="lazy" alt="Review list with ghost scores, reason chips, filters and checkboxes"><figcaption><b>Review</b>Filter, search and tick who goes. Tap a row to open the profile.</figcaption></figure>
+      <figure class="shot"><img src="img/screen-queue.png" width="780" height="1688" loading="lazy" alt="Queue screen showing progress, next action time and pause controls"><figcaption><b>Queue</b>Pacing, daily cap and live status. Pause or stop at any time.</figcaption></figure>
+      <figure class="shot"><img src="img/screen-report.png" width="780" height="1688" loading="lazy" alt="Final report with removed accounts and an undo button per account"><figcaption><b>Report</b>What was removed and when, with undo per account.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="how" aria-labelledby="how-h">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="how-h">How it works</h2><p>Three stages, each one safe to stop and resume.</p></div>
+    <ol class="steps3">
+      <li><h3>Scan</h3><p>Reads your followers and following once and caches them. Then it looks at who liked or commented on recent posts, who viewed stories, and who you message. Only accounts that still look suspicious get a deeper profile check.</p></li>
+      <li><h3>Review</h3><p>Every account gets a ghost score with reason chips such as "no posts" or "never engaged". Mutuals, verified accounts, engaged people, DM contacts and your keep-list are protected. You tick who goes.</p></li>
+      <li><h3>Clean on a schedule</h3><p>Removals run with random gaps, batch pauses, daily caps and active hours. Start with a dry run. The final report lets you undo any account.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="alt" id="features" aria-labelledby="feat-h">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="feat-h">What is in it</h2></div>
+    <div class="grid">
+      <div><h3>Full scan, cached</h3><p>Followers and following are fetched once and stored, so re-opening the panel does not start over.</p></div>
+      <div><h3>Engagement scan</h3><p>Who liked or commented on your recent posts, who viewed your stories, and your DM threads.</p></div>
+      <div><h3>Deep check for suspects only</h3><p>Post count, followers, following and last post date, fetched only for accounts that already look inactive.</p></div>
+      <div><h3>Explainable score</h3><p>A ghost score plus reason chips. You always see why an account was flagged.</p></div>
+      <div><h3>Protections</h3><p>Mutuals, verified accounts, engaged accounts, DM contacts and a keep-list are never selected.</p></div>
+      <div><h3>Review list</h3><p>Filters, search and checkboxes. Tap an account to open its profile before deciding.</p></div>
+      <div><h3>Careful schedule</h3><p>Random gaps, batch pauses, daily caps and active hours. It pauses itself when Instagram pushes back and checks for silent blocks.</p></div>
+      <div><h3>Dry run and resume</h3><p>Rehearse the whole run without removing anyone. A run survives a page reload and picks up where it stopped.</p></div>
+      <div><h3>Telegram bot</h3><p>A live progress message and the commands /status, /pause, /resume, /stop and /list, plus a final report file. Uses your own bot.</p></div>
+      <div><h3>Notifications</h3><p>Browser notifications when a run pauses, finishes or needs you.</p></div>
+      <div><h3>Report with undo</h3><p>Final report as HTML or CSV with an undo per account. Open it later in the <a href="viewer.html">offline viewer</a>.</p></div>
+      <div><h3>Exact follow dates</h3><p>Import Meta's "Download your information" export to get the real "follower since" date. JSON backup of everything.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="privacy" aria-labelledby="priv-h">
+  <div class="wrap two">
+    <div>
+      <h2 id="priv-h">Your data stays in your browser</h2>
+      <p style="margin-top:.9rem;color:var(--muted)">There is no backend to trust because there is no backend. The script talks to Instagram from your own tab, with your own logged-in session and your own IP address.</p>
+    </div>
+    <ul class="ticks">
+      <li>Scan results, scores and reports are stored in IndexedDB in your browser.</li>
+      <li>The only other place data goes is your own Telegram bot, and only if you turn it on.</li>
+      <li>It never asks for your password and never sends it anywhere. It reuses the session you are already signed in with.</li>
+      <li>No analytics, no tracking, no accounts. The source is on GitHub under the MIT license, so you can read exactly what it does.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="alt" id="why" aria-labelledby="why-h">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="why-h">Why a userscript?</h2><p>It is the only shape that works without handing someone your login.</p></div>
+    <div class="two">
+      <div class="panel"><h3>Not the official API</h3>
+        <p>Instagram's Graph API only works for Business and Creator accounts. It returns a follower count, not the list, and has no remove, unfollow or block. The Basic Display API was shut down in December 2024.</p></div>
+      <div class="panel"><h3>Not a standalone web app</h3>
+        <p>A site on another domain cannot talk to instagram.com: CORS blocks the requests and the session cookie is HttpOnly. The code has to run inside instagram.com itself, which is what a userscript does.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="risks" aria-labelledby="risk-h">
+  <div class="wrap">
+    <div class="risk">
+      <h2 id="risk-h">Honest limits and risks</h2>
+      <p style="margin-top:.8rem">Read this before you install.</p>
+      <ul>
+        <li><strong>Automation is against Instagram's terms.</strong> Slow pacing lowers the risk of action blocks, verification prompts or account restrictions. It cannot remove it.</li>
+        <li><strong>Start small.</strong> Do a dry run first, then remove a few hand-picked accounts before queueing more.</li>
+        <li><strong>It is slow on purpose.</strong> For a 12K-follower account: the lists take about an hour, the deep check 2 to 3 days, and removing 3 to 5K accounts at 150 to 300 per day takes roughly 2 to 4 weeks.</li>
+        <li><strong>The tab has to stay open.</strong> iPhone pauses background tabs. Run long jobs on a computer and control them from Telegram.</li>
+        <li><strong>Keep your VPN on one server</strong> while a run is active. Hopping locations looks suspicious.</li>
+        <li><strong>Removals cannot be restored.</strong> Undo means you follow the person, not that they follow you again.</li>
+        <li><strong>Some data is not available.</strong> The date of someone's last story is not exposed, and private accounts you do not follow hide their last post date.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="faq" aria-labelledby="faq-h">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="faq-h">FAQ</h2></div>
+    <div style="max-width:46rem">
+      <details><summary>Does it need my Instagram password?</summary><p>No. It runs on instagram.com in a tab where you are already signed in and uses that session. It never sees or stores your password.</p></details>
+      <details><summary>Where is my data stored?</summary><p>In IndexedDB in your browser. Use the JSON backup in Settings to move it elsewhere. If you enable Telegram, progress messages and the final report go to your own bot.</p></details>
+      <details><summary>Will my account get banned?</summary><p>It can happen. Automation breaks Instagram's terms and no pacing is risk-free. The schedule, daily caps and auto-pause reduce the chance, they do not remove it. Use an account you can afford to put at risk and begin with a dry run.</p></details>
+      <details><summary>Can I get a removed follower back?</summary><p>No. Undo in the report makes you follow that account. It does not make them follow you again.</p></details>
+      <details><summary>Why does it take weeks?</summary><p>Because the safe speed is low. Removing 3 to 5K accounts at 150 to 300 per day is 2 to 4 weeks. Raising the speed raises the chance of a block.</p></details>
+      <details><summary>Does it work on iPhone?</summary><p>Yes, with Safari and the free Userscripts app. Safari pauses background tabs, so for long runs use a computer and watch progress from Telegram. See the <a href="guide.html#ios">iPhone guide</a>.</p></details>
+      <details><summary>Can I see a report without installing anything?</summary><p>Yes. The <a href="viewer.html">report viewer</a> opens an exported report or backup in your browser. Nothing is uploaded.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <nav aria-label="Footer"><a href="guide.html">Guide</a><a href="viewer.html">Viewer</a><a href="https://github.com/amirhp-com/insta-clean-nobs">GitHub</a><a href="https://github.com/amirhp-com/insta-clean-nobs/issues">Report an issue</a><a href="https://github.com/amirhp-com/insta-clean-nobs/releases">Releases</a></nav>
+    <p>MIT License, 2026 AmirhpCom. Free to use, change and share.</p>
+    <p>Insta Clean NoBS is an independent project. It is not affiliated with, endorsed by or connected to Instagram or Meta. Use it at your own risk.</p>
+  </div>
+</footer>
+<script src="app.js" defer></script>
+</body>
+</html>

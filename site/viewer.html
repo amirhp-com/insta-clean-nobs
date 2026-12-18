@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Report viewer - Insta Clean NoBS</title>
+<meta name="description" content="Open an exported Insta Clean NoBS report or JSON backup in your browser. Nothing is uploaded.">
+<meta name="theme-color" content="#8b5cf6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icons/icon-192.png" alt="" width="30" height="30"><span>Insta Clean NoBS</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="guide.html">Guide</a>
+      <a href="viewer.html" aria-current="page">Viewer</a>
+      <a class="gh" href="https://github.com/amirhp-com/insta-clean-nobs">GitHub</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+  <div class="page-head">
+    <h1>Report viewer</h1>
+    <p>Open an exported report (.html) or a JSON backup (.json). The file is read in this tab and never uploaded. Works offline once the page has been loaded.</p>
+  </div>
+
+  <div class="drop" id="drop">
+    <p><strong>Drop a file here</strong> or choose one.</p>
+    <input type="file" id="file" accept=".html,.htm,.json,application/json,text/html">
+    <label class="btn primary" for="file">Choose file</label>
+  </div>
+  <div id="error" class="msg" role="alert" hidden></div>
+
+  <div class="viewer-out" id="out" hidden>
+    <p class="meta-line" id="meta"></p>
+    <div class="stats" id="stats"></div>
+    <h2 style="font-size:1.3rem;margin-bottom:.8rem">Runs</h2>
+    <div class="runs" id="runs"></div>
+    <h2 style="font-size:1.3rem;margin-bottom:.8rem">Accounts</h2>
+    <div class="controls">
+      <input type="search" id="q" placeholder="Search username" aria-label="Search username" autocomplete="off">
+      <select id="fstatus" aria-label="Filter by status"><option value="">All statuses</option></select>
+      <select id="frun" aria-label="Filter by run"><option value="">All runs</option></select>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <caption class="sr">Queue items</caption>
+        <thead><tr><th scope="col">Username</th><th scope="col">Action</th><th scope="col">Status</th><th scope="col">When</th><th scope="col">Checked</th><th scope="col">Note</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="pg"><button type="button" class="btn small" id="prev">Previous</button><span id="pginfo"></span><button type="button" class="btn small" id="next">Next</button></div>
+  </div>
+  <p style="margin:2rem 0 3rem;color:var(--muted)">Reports are created by the userscript (Report, then Export). They are read-only here: nothing in this page can change your account.</p>
+</div>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <nav aria-label="Footer"><a href="./">Home</a><a href="guide.html">Guide</a><a href="https://github.com/amirhp-com/insta-clean-nobs">GitHub</a></nav>
+    <p>MIT License, 2026 AmirhpCom. Not affiliated with Instagram or Meta.</p>
+  </div>
+</footer>
+<script src="app.js" defer></script>
+<script src="viewer.js" defer></script>
+</body>
+</html>

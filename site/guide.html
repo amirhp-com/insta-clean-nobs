@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Install guide - Insta Clean NoBS</title>
+<meta name="description" content="Step-by-step setup for iPhone, Android and desktop, plus the Telegram bot and the Meta export for exact follower dates.">
+<meta name="theme-color" content="#8b5cf6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+<script>document.documentElement.className='js'</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="ill-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a55"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+    <symbol id="icn-logo" viewBox="0 0 512 512">
+      <defs>
+        <linearGradient id="lg-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF6A55"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient>
+        <mask id="lg-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><line x1="452" y1="132" x2="152" y2="432" stroke="#000" stroke-width="50" stroke-linecap="round"/></mask>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#lg-bg)"/>
+      <g mask="url(#lg-cut)"><path fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round" d="M138 400V238C138 164 190 108 256 108S374 164 374 238V400L340 368L306 400L272 368L238 400L204 368L172 400Z"/><circle cx="208" cy="236" r="21" fill="#B15FD8"/><circle cx="288" cy="236" r="21" fill="#B15FD8"/></g>
+      <line x1="452" y1="132" x2="152" y2="432" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icons/icon-192.png" alt="" width="30" height="30"><span>Insta Clean NoBS</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="guide.html" aria-current="page">Guide</a>
+      <a href="viewer.html">Viewer</a>
+      <a class="gh" href="https://github.com/amirhp-com/insta-clean-nobs">GitHub</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+  <div class="page-head">
+    <h1>Install guide</h1>
+    <p>Pick your device. The userscript link is the same everywhere:</p>
+    <p style="margin-top:.6rem"><code>https://amirhp-com.github.io/insta-clean-nobs/insta-clean-nobs.user.js</code></p>
+  </div>
+  <nav class="toc-nojs" aria-label="Guides"><a href="#ios">iPhone</a><a href="#android">Android</a><a href="#desktop">Desktop</a><a href="#telegram">Telegram bot</a><a href="#meta">Exact follow dates</a></nav>
+  <div class="tabs" role="tablist" aria-label="Guides"><button type="button" role="tab" id="tab-ios" aria-controls="ios" aria-selected="false" data-tab="ios">iPhone</button><button type="button" role="tab" id="tab-android" aria-controls="android" aria-selected="false" data-tab="android">Android</button><button type="button" role="tab" id="tab-desktop" aria-controls="desktop" aria-selected="false" data-tab="desktop">Desktop</button><button type="button" role="tab" id="tab-telegram" aria-controls="telegram" aria-selected="false" data-tab="telegram">Telegram bot</button><button type="button" role="tab" id="tab-meta" aria-controls="meta" aria-selected="false" data-tab="meta">Exact follow dates</button></div>
+  <section class="gpanel" id="ios" data-count="6" aria-labelledby="ios-h">
+<h2 id="ios-h">iPhone and iPad</h2><p class="intro">Safari with the free Userscripts app. About five minutes.</p>
+<ol class="stepper">
+<li id="ios-1"><div class="body"><h3><span class="n" aria-hidden="true">1</span>Get the Userscripts app</h3><p>Install the free app named Userscripts, by quoid, from the App Store.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="App Store page"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><text x="10" y="36" class="t" font-size="11" font-weight="700">App Store</text><rect x="12" y="50" width="44" height="44" rx="10" class="f-card2"/><text x="34" y="78" class="t tm" font-size="14" font-weight="700" text-anchor="middle">{ }</text>
+<text x="64" y="64" class="t" font-size="11" font-weight="700">Userscripts</text><text x="64" y="77" class="t tm" font-size="9">quoid</text><rect x="64" y="82" width="34" height="16" rx="8" class="f-acc"/><text x="81" y="93" class="t tw" font-size="8" font-weight="700" text-anchor="middle">GET</text><rect x="60" y="78" width="42" height="24" rx="12" class="hl"/>
+<rect x="12" y="108" width="114" height="54" rx="6" class="f-card"/><rect x="12" y="168" width="114" height="6" rx="3" class="f-card2"/><rect x="12" y="180" width="80" height="6" rx="3" class="f-card2"/><text x="12" y="204" class="t tm" font-size="9">Free  -  Safari extension</text></g></svg><figcaption>App Store page</figcaption></figure></li>
+<li id="ios-2"><div class="body"><h3><span class="n" aria-hidden="true">2</span>Turn the extension on</h3><p>Open Settings, then Apps, Safari, Extensions, Userscripts, and switch Allow Extension on.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Safari extension toggle"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><text x="10" y="36" class="t tm" font-size="9">Settings</text><text x="10" y="56" class="t" font-size="14" font-weight="700">Userscripts</text>
+<rect x="10" y="68" width="118" height="66" rx="8" class="f-card"/><text x="18" y="87" class="t" font-size="9">Allow Extension</text><rect x="98" y="80" width="24" height="14" rx="7" class="f-green"/><circle cx="115" cy="87" r="5.5" class="f-white"/><rect x="8" y="70" width="122" height="28" rx="6" class="hl"/>
+<rect x="18" y="99" width="102" height="0.1" rx="4" class="f-line"/><text x="18" y="119" class="t" font-size="9">Private Browsing</text><rect x="98" y="111" width="24" height="14" rx="7" class="f-card2"/><circle cx="105" cy="118" r="5.5" class="f-white"/>
+<text x="10" y="160" class="t tm" font-size="7.5">Settings &gt; Apps &gt; Safari &gt;</text><text x="10" y="172" class="t tm" font-size="7.5">Extensions &gt; Userscripts</text></g></svg><figcaption>Safari extension toggle</figcaption></figure></li>
+<li id="ios-3"><div class="body"><h3><span class="n" aria-hidden="true">3</span>Allow instagram.com</h3><p>On the same screen, set instagram.com to Allow so the script can run there.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Website permissions"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><text x="10" y="36" class="t tm" font-size="9">Userscripts</text><text x="10" y="56" class="t" font-size="14" font-weight="700">Permissions</text>
+<rect x="10" y="68" width="118" height="78" rx="8" class="f-card"/><text x="18" y="88" class="t" font-size="9">All Websites</text><text x="120" y="88" class="t tm" font-size="9" text-anchor="end">Ask</text>
+<text x="18" y="114" class="t" font-size="9">instagram.com</text><rect x="88" y="102" width="32" height="16" rx="8" class="f-acc"/><text x="104" y="113" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Allow</text><rect x="8" y="98" width="122" height="26" rx="6" class="hl"/>
+<text x="18" y="138" class="t tm" font-size="7.5">Deny / Ask / Allow</text><text x="10" y="168" class="t tm" font-size="7.5">Set instagram.com to Allow</text></g></svg><figcaption>Website permissions</figcaption></figure></li>
+<li id="ios-4"><div class="body"><h3><span class="n" aria-hidden="true">4</span>Open the script link</h3><p>In Safari, open <a href="https://amirhp-com.github.io/insta-clean-nobs/insta-clean-nobs.user.js">the .user.js link</a>. If the app asks you to choose a folder for scripts, pick any folder in Files.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Link opened in Safari"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><rect x="10" y="30" width="118" height="14" rx="7" class="f-card"/><text x="69" y="40" class="t tm" font-size="7.5" text-anchor="middle">amirhp-com.github.io</text>
+<text x="10" y="70" class="t" font-size="12" font-weight="700">Install guide</text><rect x="10" y="82" width="100" height="4" rx="2" class="f-card2"/><rect x="10" y="92" width="80" height="4" rx="2" class="f-card2"/>
+<text x="10" y="124" class="t" font-size="8.5" font-weight="700">insta-clean-nobs.user.js</text><rect x="10" y="128" width="108" height="1.5" rx="1" class="f-acc"/><rect x="6" y="112" width="118" height="24" rx="6" class="hl"/><rect x="10" y="150" width="96" height="4" rx="2" class="f-card2"/><rect x="10" y="160" width="70" height="4" rx="2" class="f-card2"/>
+<rect x="8" y="214" width="122" height="16" rx="8" class="f-card"/><text x="69" y="225" class="t tm" font-size="7.5" text-anchor="middle">Safari</text></g></svg><figcaption>Link opened in Safari</figcaption></figure></li>
+<li id="ios-5"><div class="body"><h3><span class="n" aria-hidden="true">5</span>Install it</h3><p>The Userscripts panel offers the script. Tap Install.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Install prompt"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><rect x="0" y="20" width="138" height="0" rx="4" class="f-card"/><rect x="10" y="36" width="90" height="4" rx="2" class="f-card2"/><rect x="10" y="46" width="110" height="4" rx="2" class="f-card2"/><rect x="10" y="56" width="64" height="4" rx="2" class="f-card2"/>
+<rect x="0" y="86" width="138" height="150" rx="16" class="f-card" /><rect x="52" y="92" width="34" height="4" rx="2" class="f-card2"/>
+<rect x="12" y="106" width="30" height="30" rx="8" class="f-card2"/><text x="50" y="120" class="t" font-size="9" font-weight="700">Insta Clean NoBS</text><text x="50" y="131" class="t tm" font-size="7.5">version 1.0.0</text>
+<text x="12" y="154" class="t tm" font-size="9">Runs on instagram.com</text><rect x="12" y="166" width="114" height="22" rx="11" class="f-acc"/><text x="69" y="180" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Install</text><rect x="9" y="163" width="120" height="28" rx="6" class="hl"/><text x="69" y="214" class="t tm" font-size="9" font-weight="700" text-anchor="middle">Cancel</text></g></svg><figcaption>Install prompt</figcaption></figure></li>
+<li id="ios-6"><div class="body"><h3><span class="n" aria-hidden="true">6</span>Open Instagram and tap the button</h3><p>Open instagram.com in Safari. A floating button appears; tap it to open the panel.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="The app button on instagram.com"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><rect x="0" y="20" width="138" height="18" rx="0" class="f-card"/><text x="10" y="33" class="t tm" font-size="8">instagram.com</text>
+<rect x="10" y="46" width="30" height="30" rx="15" class="f-card2"/><rect x="46" y="46" width="30" height="30" rx="15" class="f-card2"/><rect x="82" y="46" width="30" height="30" rx="15" class="f-card2"/>
+<rect x="10" y="86" width="118" height="74" rx="6" class="f-card"/><rect x="10" y="168" width="70" height="4" rx="2" class="f-card2"/><rect x="10" y="178" width="46" height="4" rx="2" class="f-card2"/><rect x="10" y="192" width="118" height="20" rx="6" class="f-card"/>
+<use href="#icn-logo" x="92" y="150" width="36" height="36"/><rect x="88" y="146" width="44" height="44" rx="22" class="hl"/><text x="69" y="232" class="t" font-size="8" font-weight="700" text-anchor="middle">Tap the app button</text></g></svg><figcaption>The app button on instagram.com</figcaption></figure></li>
+</ol><p class="note" style="margin-top:1rem;color:var(--muted)"><strong>Note:</strong> Safari pauses background tabs on iPhone. For long cleaning runs use a computer and follow progress from Telegram.</p>
+</section>
+<section class="gpanel" id="android" data-count="4" aria-labelledby="android-h">
+<h2 id="android-h">Android</h2><p class="intro">Firefox or Edge with the Tampermonkey add-on.</p>
+<ol class="stepper">
+<li id="android-1"><div class="body"><h3><span class="n" aria-hidden="true">1</span>Install Firefox or Edge</h3><p>Chrome on Android does not support extensions, so use Firefox (or Edge) from the Play Store.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Play Store page"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><text x="10" y="40" class="t tm" font-size="9">Google Play</text><rect x="12" y="52" width="44" height="44" rx="12" class="f-card2"/><text x="34" y="80" class="t tm" font-size="14" font-weight="700" text-anchor="middle">Fx</text>
+<text x="64" y="66" class="t" font-size="11" font-weight="700">Firefox</text><text x="64" y="79" class="t tm" font-size="9">Mozilla</text><rect x="12" y="108" width="114" height="22" rx="11" class="f-acc"/><text x="69" y="123" class="t tw" font-size="9" font-weight="700" text-anchor="middle">Install</text><rect x="9" y="105" width="120" height="28" rx="14" class="hl"/>
+<rect x="12" y="148" width="100" height="4" rx="2" class="f-card2"/><rect x="12" y="158" width="80" height="4" rx="2" class="f-card2"/><rect x="12" y="168" width="90" height="4" rx="2" class="f-card2"/><text x="12" y="204" class="t tm" font-size="9">Edge works too</text></g></svg><figcaption>Play Store page</figcaption></figure></li>
+<li id="android-2"><div class="body"><h3><span class="n" aria-hidden="true">2</span>Add Tampermonkey</h3><p>In the browser menu open Add-ons, find Tampermonkey and add it.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Add-on page"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><rect x="10" y="28" width="118" height="14" rx="7" class="f-card"/><text x="69" y="38" class="t tm" font-size="7.5" text-anchor="middle">Add-ons</text>
+<rect x="10" y="54" width="118" height="54" rx="8" class="f-card"/><rect x="18" y="62" width="24" height="24" rx="6" class="f-card2"/><text x="50" y="74" class="t" font-size="9" font-weight="700">Tampermonkey</text><text x="50" y="85" class="t tm" font-size="7.5">Userscript manager</text>
+<rect x="72" y="90" width="50" height="14" rx="7" class="f-acc"/><text x="97" y="100" class="t tw" font-size="8" font-weight="700" text-anchor="middle">+ Add</text><rect x="68" y="87" width="58" height="20" rx="10" class="hl"/>
+<rect x="10" y="118" width="118" height="40" rx="8" class="f-card"/><rect x="18" y="130" width="70" height="4" rx="2" class="f-card2"/><rect x="18" y="140" width="50" height="4" rx="2" class="f-card2"/><text x="10" y="190" class="t tm" font-size="7.5">Menu &gt; Add-ons</text></g></svg><figcaption>Add-on page</figcaption></figure></li>
+<li id="android-3"><div class="body"><h3><span class="n" aria-hidden="true">3</span>Open the script link</h3><p>Open <a href="https://amirhp-com.github.io/insta-clean-nobs/insta-clean-nobs.user.js">the .user.js link</a>. Tampermonkey shows the script. Tap Install.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Tampermonkey install page"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><rect x="10" y="28" width="118" height="14" rx="7" class="f-card"/><text x="69" y="38" class="t tm" font-size="7" text-anchor="middle">...insta-clean-nobs.user.js</text>
+<text x="10" y="64" class="t tm" font-size="9">Tampermonkey</text><rect x="10" y="74" width="118" height="78" rx="8" class="f-card"/><rect x="18" y="82" width="22" height="22" rx="6" class="f-card2"/><text x="48" y="94" class="t" font-size="8.5" font-weight="700">Insta Clean NoBS</text>
+<rect x="18" y="114" width="90" height="4" rx="2" class="f-card2"/><rect x="18" y="124" width="70" height="4" rx="2" class="f-card2"/><rect x="18" y="134" width="102" height="14" rx="7" class="f-acc"/><text x="69" y="144" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Install</text><rect x="15" y="131" width="108" height="20" rx="10" class="hl"/></g></svg><figcaption>Tampermonkey install page</figcaption></figure></li>
+<li id="android-4"><div class="body"><h3><span class="n" aria-hidden="true">4</span>Open Instagram and tap the button</h3><p>Open instagram.com in the same browser. Tap the floating button to open the panel.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="The app button on instagram.com"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><rect x="0" y="20" width="138" height="18" rx="0" class="f-card"/><text x="10" y="33" class="t tm" font-size="8">instagram.com</text>
+<rect x="10" y="46" width="30" height="30" rx="15" class="f-card2"/><rect x="46" y="46" width="30" height="30" rx="15" class="f-card2"/><rect x="82" y="46" width="30" height="30" rx="15" class="f-card2"/>
+<rect x="10" y="86" width="118" height="74" rx="6" class="f-card"/><rect x="10" y="168" width="70" height="4" rx="2" class="f-card2"/><rect x="10" y="178" width="46" height="4" rx="2" class="f-card2"/><rect x="10" y="192" width="118" height="20" rx="6" class="f-card"/>
+<use href="#icn-logo" x="92" y="150" width="36" height="36"/><rect x="88" y="146" width="44" height="44" rx="22" class="hl"/><text x="69" y="232" class="t" font-size="8" font-weight="700" text-anchor="middle">Tap the app button</text></g></svg><figcaption>The app button on instagram.com</figcaption></figure></li>
+</ol>
+</section>
+<section class="gpanel" id="desktop" data-count="4" aria-labelledby="desktop-h">
+<h2 id="desktop-h">Desktop</h2><p class="intro">Any current browser with a userscript manager, or the browser extension.</p>
+<ol class="stepper">
+<li id="desktop-1"><div class="body"><h3><span class="n" aria-hidden="true">1</span>Add a userscript manager</h3><p>Install Tampermonkey or Violentmonkey for Chrome, Edge, Firefox or Safari.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Extension store page"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="14" y="16" width="292" height="228" rx="10" class="f-dev"/>
+<rect x="16" y="18" width="288" height="224" rx="8" class="f-screen"/>
+<path d="M16 26a8 8 0 0 1 8-8h272a8 8 0 0 1 8 8v14H16z" class="f-card2"/>
+<circle cx="28" cy="29" r="3" fill="#ff5f57"/><circle cx="38" cy="29" r="3" fill="#febc2e"/><circle cx="48" cy="29" r="3" fill="#28c840"/>
+<rect x="62" y="22" width="224" height="14" rx="7" class="f-screen"/><text x="70" y="32" class="t tm" font-size="7.5">chromewebstore.google.com</text>
+<g transform="translate(16 40)"><text x="14" y="24" class="t tm" font-size="9">Extensions</text><rect x="14" y="34" width="40" height="40" rx="9" class="f-card2"/><text x="64" y="50" class="t" font-size="12" font-weight="700">Tampermonkey</text><text x="64" y="63" class="t tm" font-size="8">Chrome, Edge, Firefox, Safari</text>
+<rect x="204" y="44" width="70" height="20" rx="10" class="f-acc"/><text x="239" y="57" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Add to browser</text><rect x="200" y="41" width="78" height="26" rx="13" class="hl"/><rect x="14" y="94" width="270" height="60" rx="6" class="f-card"/><rect x="24" y="106" width="150" height="4" rx="2" class="f-card2"/><rect x="24" y="118" width="200" height="4" rx="2" class="f-card2"/><rect x="24" y="130" width="120" height="4" rx="2" class="f-card2"/><text x="14" y="176" class="t tm" font-size="9">Violentmonkey works the same way</text></g></svg><figcaption>Extension store page</figcaption></figure></li>
+<li id="desktop-2"><div class="body"><h3><span class="n" aria-hidden="true">2</span>Open the script link</h3><p>Open <a href="https://amirhp-com.github.io/insta-clean-nobs/insta-clean-nobs.user.js">the .user.js link</a> and click Install in the manager tab.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Install page"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="14" y="16" width="292" height="228" rx="10" class="f-dev"/>
+<rect x="16" y="18" width="288" height="224" rx="8" class="f-screen"/>
+<path d="M16 26a8 8 0 0 1 8-8h272a8 8 0 0 1 8 8v14H16z" class="f-card2"/>
+<circle cx="28" cy="29" r="3" fill="#ff5f57"/><circle cx="38" cy="29" r="3" fill="#febc2e"/><circle cx="48" cy="29" r="3" fill="#28c840"/>
+<rect x="62" y="22" width="224" height="14" rx="7" class="f-screen"/><text x="70" y="32" class="t tm" font-size="7.5">amirhp-com.github.io/.../insta-clean-nobs.user.js</text>
+<g transform="translate(16 40)"><text x="14" y="24" class="t tm" font-size="9">Tampermonkey</text><rect x="14" y="34" width="270" height="112" rx="8" class="f-card"/><rect x="24" y="44" width="28" height="28" rx="7" class="f-card2"/><text x="62" y="56" class="t" font-size="11" font-weight="700">Insta Clean NoBS</text><text x="62" y="68" class="t tm" font-size="8">Runs on https://www.instagram.com/*</text>
+<rect x="24" y="88" width="200" height="4" rx="2" class="f-card2"/><rect x="24" y="98" width="160" height="4" rx="2" class="f-card2"/><rect x="200" y="116" width="76" height="20" rx="10" class="f-acc"/><text x="238" y="129" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Install</text><rect x="196" y="113" width="84" height="26" rx="13" class="hl"/></g></svg><figcaption>Install page</figcaption></figure></li>
+<li id="desktop-3"><div class="body"><h3><span class="n" aria-hidden="true">3</span>Open Instagram</h3><p>Go to instagram.com. The button sits in the bottom corner; click it to open the panel.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="The app button on instagram.com"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="14" y="16" width="292" height="228" rx="10" class="f-dev"/>
+<rect x="16" y="18" width="288" height="224" rx="8" class="f-screen"/>
+<path d="M16 26a8 8 0 0 1 8-8h272a8 8 0 0 1 8 8v14H16z" class="f-card2"/>
+<circle cx="28" cy="29" r="3" fill="#ff5f57"/><circle cx="38" cy="29" r="3" fill="#febc2e"/><circle cx="48" cy="29" r="3" fill="#28c840"/>
+<rect x="62" y="22" width="224" height="14" rx="7" class="f-screen"/><text x="70" y="32" class="t tm" font-size="7.5">instagram.com</text>
+<g transform="translate(16 40)"><rect x="0" y="0" width="60" height="184" rx="0" class="f-card"/><rect x="8" y="14" width="44" height="6" rx="3" class="f-card2"/><rect x="8" y="30" width="36" height="6" rx="3" class="f-card2"/><rect x="8" y="46" width="40" height="6" rx="3" class="f-card2"/>
+<rect x="80" y="14" width="130" height="90" rx="8" class="f-card"/><rect x="80" y="114" width="130" height="56" rx="8" class="f-card"/><rect x="224" y="14" width="56" height="6" rx="3" class="f-card2"/><rect x="224" y="28" width="44" height="6" rx="3" class="f-card2"/>
+<use href="#icn-logo" x="238" y="130" width="34" height="34"/><rect x="234" y="126" width="42" height="42" rx="21" class="hl"/></g></svg><figcaption>The app button on instagram.com</figcaption></figure></li>
+<li id="desktop-4"><div class="body"><h3><span class="n" aria-hidden="true">4</span>Or load the extension</h3><p>Prefer no userscript manager? Download the extension zip from <a href="https://github.com/amirhp-com/insta-clean-nobs/releases">Releases</a> and unzip it. Chrome or Edge: open chrome://extensions, turn on Developer mode, choose Load unpacked. Firefox: open about:debugging, choose Load Temporary Add-on.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Loading the unpacked extension"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="14" y="16" width="292" height="228" rx="10" class="f-dev"/>
+<rect x="16" y="18" width="288" height="224" rx="8" class="f-screen"/>
+<path d="M16 26a8 8 0 0 1 8-8h272a8 8 0 0 1 8 8v14H16z" class="f-card2"/>
+<circle cx="28" cy="29" r="3" fill="#ff5f57"/><circle cx="38" cy="29" r="3" fill="#febc2e"/><circle cx="48" cy="29" r="3" fill="#28c840"/>
+<rect x="62" y="22" width="224" height="14" rx="7" class="f-screen"/><text x="70" y="32" class="t tm" font-size="7.5">chrome://extensions</text>
+<g transform="translate(16 40)"><text x="14" y="24" class="t" font-size="12" font-weight="700">Extensions</text><text x="232" y="24" class="t tm" font-size="8" text-anchor="end">Developer mode</text><rect x="240" y="16" width="24" height="14" rx="7" class="f-green"/><circle cx="257" cy="23" r="5.5" class="f-white"/><rect x="150" y="8" width="138" height="24" rx="12" class="hl"/>
+<rect x="14" y="42" width="72" height="20" rx="10" class="f-acc"/><text x="50" y="55" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Load unpacked</text><rect x="10" y="39" width="80" height="26" rx="13" class="hl"/><rect x="14" y="78" width="128" height="62" rx="6" class="f-card"/><rect x="24" y="88" width="22" height="22" rx="6" class="f-card2"/><text x="54" y="100" class="t" font-size="8" font-weight="700">Insta Clean NoBS</text><rect x="110" y="118" width="24" height="14" rx="7" class="f-green"/><circle cx="127" cy="125" r="5.5" class="f-white"/>
+<text x="14" y="162" class="t tm" font-size="8">Firefox: about:debugging &gt; Load Temporary Add-on</text></g></svg><figcaption>Loading the unpacked extension</figcaption></figure></li>
+</ol>
+</section>
+<section class="gpanel" id="telegram" data-count="6" aria-labelledby="telegram-h">
+<h2 id="telegram-h">Telegram bot</h2><p class="intro">Optional. Gives you live progress and remote pause or stop. The bot is yours, no one else sees it.</p>
+<ol class="stepper">
+<li id="telegram-1"><div class="body"><h3><span class="n" aria-hidden="true">1</span>Ask BotFather for a bot</h3><p>In Telegram open @BotFather, send <code>/newbot</code> and choose a name and a username.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="BotFather chat"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><rect x="0" y="22" width="138" height="22" rx="0" class="f-card"/><rect x="8" y="26" width="14" height="14" rx="7" class="f-acc"/><text x="28" y="37" class="t" font-size="9" font-weight="700">BotFather</text>
+<rect x="66" y="60" width="62" height="18" rx="8" class="f-acc"/><text x="76" y="72" class="t tw" font-size="9" font-weight="700">/newbot</text><rect x="62" y="56" width="70" height="26" rx="6" class="hl"/>
+<rect x="10" y="92" width="110" height="38" rx="8" class="f-card"/><text x="16" y="106" class="t" font-size="7.5">Alright, a new bot. How are</text><text x="16" y="118" class="t" font-size="7.5">we going to call it?</text>
+<rect x="66" y="142" width="62" height="18" rx="8" class="f-acc"/><text x="76" y="154" class="t tw" font-size="8">Clean NoBS</text><rect x="10" y="210" width="118" height="18" rx="9" class="f-card"/><text x="20" y="222" class="t tm" font-size="9">Message</text></g></svg><figcaption>BotFather chat</figcaption></figure></li>
+<li id="telegram-2"><div class="body"><h3><span class="n" aria-hidden="true">2</span>Copy the token</h3><p>BotFather replies with a token. Copy it and keep it private.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Token message"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><rect x="0" y="22" width="138" height="22" rx="0" class="f-card"/><rect x="8" y="26" width="14" height="14" rx="7" class="f-acc"/><text x="28" y="37" class="t" font-size="9" font-weight="700">BotFather</text>
+<rect x="10" y="58" width="118" height="92" rx="8" class="f-card"/><text x="16" y="72" class="t" font-size="7.5">Done! Use this token to</text><text x="16" y="83" class="t" font-size="7.5">access the HTTP API:</text>
+<rect x="16" y="92" width="106" height="18" rx="4" class="f-card2"/><text x="20" y="104" class="t" font-size="8">123456789:AAH...xYz</text><rect x="14" y="90" width="110" height="22" rx="5" class="hl"/><text x="16" y="128" class="t tm" font-size="7.5">Keep it secret.</text><text x="16" y="140" class="t tm" font-size="7.5">Tap the token to copy.</text></g></svg><figcaption>Token message</figcaption></figure></li>
+<li id="telegram-3"><div class="body"><h3><span class="n" aria-hidden="true">3</span>Paste it in Settings</h3><p>In the app open Settings, then Telegram, and paste the token.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Settings, bot token field"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><text x="10" y="38" class="t" font-size="10" font-weight="700">Insta Clean NoBS</text><text x="10" y="50" class="t tm" font-size="8">Settings  &gt;  Telegram</text>
+<text x="10" y="76" class="t" font-size="8" font-weight="700">Bot token</text><rect x="10" y="82" width="118" height="22" rx="5" class="f-card"/><text x="18" y="96" class="t" font-size="8">123456789:AAH...xYz</text><rect x="8" y="80" width="122" height="26" rx="6" class="hl"/>
+<text x="10" y="124" class="t" font-size="8" font-weight="700">Chat</text><rect x="10" y="130" width="118" height="22" rx="5" class="f-card"/><text x="18" y="144" class="t tm" font-size="8">not set yet</text><rect x="10" y="170" width="60" height="20" rx="10" class="f-acc"/><text x="40" y="183" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Save</text></g></svg><figcaption>Settings, bot token field</figcaption></figure></li>
+<li id="telegram-4"><div class="body"><h3><span class="n" aria-hidden="true">4</span>Press Start on your bot</h3><p>Open your new bot in Telegram and press Start, so it is allowed to message you.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Your bot chat"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><rect x="0" y="22" width="138" height="22" rx="0" class="f-card"/><rect x="8" y="26" width="14" height="14" rx="7" class="f-acc"/><text x="28" y="37" class="t" font-size="8.5" font-weight="700">Clean NoBS (your bot)</text>
+<text x="69" y="120" class="t tm" font-size="9" text-anchor="middle">No messages here yet</text><rect x="10" y="196" width="118" height="28" rx="14" class="f-acc"/><text x="69" y="214" class="t tw" font-size="10" font-weight="700" text-anchor="middle">START</text><rect x="7" y="193" width="124" height="34" rx="17" class="hl"/></g></svg><figcaption>Your bot chat</figcaption></figure></li>
+<li id="telegram-5"><div class="body"><h3><span class="n" aria-hidden="true">5</span>Detect chat</h3><p>Back in Settings press Detect chat. The app finds your chat id.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Detect chat button"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><text x="10" y="38" class="t" font-size="10" font-weight="700">Insta Clean NoBS</text><text x="10" y="50" class="t tm" font-size="8">Settings  &gt;  Telegram</text>
+<text x="10" y="76" class="t" font-size="8" font-weight="700">Bot token</text><rect x="10" y="82" width="118" height="22" rx="5" class="f-card"/><text x="18" y="96" class="t" font-size="8">123456789:AAH...xYz</text>
+<rect x="10" y="118" width="74" height="20" rx="10" class="f-acc"/><text x="47" y="131" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Detect chat</text><rect x="7" y="115" width="80" height="26" rx="13" class="hl"/><text x="10" y="164" class="t" font-size="8" font-weight="700">Chat</text><rect x="10" y="170" width="118" height="22" rx="5" class="f-card"/><text x="18" y="184" class="t" font-size="8">5551234567</text><text x="10" y="208" class="t" font-size="8">Chat found</text><circle cx="68" cy="205" r="4" class="f-green"/></g></svg><figcaption>Detect chat button</figcaption></figure></li>
+<li id="telegram-6"><div class="body"><h3><span class="n" aria-hidden="true">6</span>Send a test message</h3><p>Press the test button. The message should arrive in Telegram within seconds. Then /status, /pause, /resume, /stop and /list work from the chat.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Test message received"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><text x="10" y="38" class="t" font-size="10" font-weight="700">Insta Clean NoBS</text><rect x="10" y="52" width="90" height="20" rx="10" class="f-acc"/><text x="55" y="65" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Send test message</text><rect x="7" y="49" width="96" height="26" rx="13" class="hl"/>
+<rect x="0" y="100" width="138" height="22" rx="0" class="f-card"/><rect x="8" y="104" width="14" height="14" rx="7" class="f-acc"/><text x="28" y="115" class="t" font-size="9" font-weight="700">Clean NoBS</text><rect x="10" y="136" width="112" height="38" rx="8" class="f-card"/><text x="16" y="150" class="t" font-size="7.5">Test message from</text><text x="16" y="162" class="t" font-size="7.5">Insta Clean NoBS</text>
+<circle cx="116" cy="196" r="5" class="f-green"/><text x="10" y="199" class="t" font-size="8">Connected</text></g></svg><figcaption>Test message received</figcaption></figure></li>
+</ol>
+</section>
+<section class="gpanel" id="meta" data-count="6" aria-labelledby="meta-h">
+<h2 id="meta-h">Exact follower dates (Meta export)</h2><p class="intro">Instagram does not show when someone followed you. Meta's data export does. Optional, but it makes the review much better.</p>
+<ol class="stepper">
+<li id="meta-1"><div class="body"><h3><span class="n" aria-hidden="true">1</span>Open Accounts Center</h3><p>In Instagram settings open Accounts Center, then Your information and permissions.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Accounts Center menu"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="14" y="16" width="292" height="228" rx="10" class="f-dev"/>
+<rect x="16" y="18" width="288" height="224" rx="8" class="f-screen"/>
+<path d="M16 26a8 8 0 0 1 8-8h272a8 8 0 0 1 8 8v14H16z" class="f-card2"/>
+<circle cx="28" cy="29" r="3" fill="#ff5f57"/><circle cx="38" cy="29" r="3" fill="#febc2e"/><circle cx="48" cy="29" r="3" fill="#28c840"/>
+<rect x="62" y="22" width="224" height="14" rx="7" class="f-screen"/><text x="70" y="32" class="t tm" font-size="7.5">accountscenter.instagram.com</text>
+<g transform="translate(16 40)"><rect x="0" y="0" width="90" height="184" rx="0" class="f-card"/><text x="8" y="18" class="t" font-size="8" font-weight="700">Accounts Center</text><text x="8" y="40" class="t tm" font-size="8">Profiles</text><text x="8" y="58" class="t tm" font-size="8">Personal details</text>
+<rect x="4" y="66" width="82" height="28" rx="5" class="f-card2"/><text x="8" y="78" class="t" font-size="7.5" font-weight="700">Your information</text><text x="8" y="88" class="t" font-size="7.5" font-weight="700">and permissions</text><rect x="2" y="64" width="86" height="32" rx="6" class="hl"/><text x="8" y="112" class="t tm" font-size="8">Ad preferences</text>
+<rect x="110" y="18" width="150" height="8" rx="4" class="f-card2"/><rect x="110" y="40" width="170" height="40" rx="6" class="f-card"/><rect x="110" y="90" width="170" height="40" rx="6" class="f-card"/></g></svg><figcaption>Accounts Center menu</figcaption></figure></li>
+<li id="meta-2"><div class="body"><h3><span class="n" aria-hidden="true">2</span>Download your information</h3><p>Choose Download your information.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Information and permissions"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="14" y="16" width="292" height="228" rx="10" class="f-dev"/>
+<rect x="16" y="18" width="288" height="224" rx="8" class="f-screen"/>
+<path d="M16 26a8 8 0 0 1 8-8h272a8 8 0 0 1 8 8v14H16z" class="f-card2"/>
+<circle cx="28" cy="29" r="3" fill="#ff5f57"/><circle cx="38" cy="29" r="3" fill="#febc2e"/><circle cx="48" cy="29" r="3" fill="#28c840"/>
+<rect x="62" y="22" width="224" height="14" rx="7" class="f-screen"/><text x="70" y="32" class="t tm" font-size="7.5">accountscenter.instagram.com</text>
+<g transform="translate(16 40)"><text x="14" y="24" class="t" font-size="11" font-weight="700">Your information and permissions</text>
+<rect x="14" y="36" width="266" height="28" rx="6" class="f-card"/><text x="24" y="54" class="t" font-size="9">Access your information</text><rect x="14" y="70" width="266" height="28" rx="6" class="f-card"/><text x="24" y="88" class="t" font-size="9" font-weight="700">Download your information</text><rect x="12" y="68" width="270" height="32" rx="6" class="hl"/>
+<rect x="14" y="104" width="266" height="28" rx="6" class="f-card"/><text x="24" y="122" class="t" font-size="9">Transfer a copy of your information</text><rect x="14" y="138" width="266" height="28" rx="6" class="f-card"/><text x="24" y="156" class="t" font-size="9">Activity log</text></g></svg><figcaption>Information and permissions</figcaption></figure></li>
+<li id="meta-3"><div class="body"><h3><span class="n" aria-hidden="true">3</span>Pick followers and following</h3><p>Choose Some of your information, then tick Followers and following.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Select information"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="14" y="16" width="292" height="228" rx="10" class="f-dev"/>
+<rect x="16" y="18" width="288" height="224" rx="8" class="f-screen"/>
+<path d="M16 26a8 8 0 0 1 8-8h272a8 8 0 0 1 8 8v14H16z" class="f-card2"/>
+<circle cx="28" cy="29" r="3" fill="#ff5f57"/><circle cx="38" cy="29" r="3" fill="#febc2e"/><circle cx="48" cy="29" r="3" fill="#28c840"/>
+<rect x="62" y="22" width="224" height="14" rx="7" class="f-screen"/><text x="70" y="32" class="t tm" font-size="7.5">accountscenter.instagram.com</text>
+<g transform="translate(16 40)"><text x="14" y="24" class="t" font-size="11" font-weight="700">Select information</text>
+<rect x="14" y="34" width="266" height="22" rx="6" class="f-card"/><circle cx="26" cy="45" r="5" class="f-card2"/><text x="38" y="48" class="t" font-size="8.5">All available information</text>
+<rect x="14" y="62" width="266" height="22" rx="6" class="f-card"/><circle cx="26" cy="73" r="5" class="f-acc"/><text x="38" y="76" class="t" font-size="8.5" font-weight="700">Some of your information</text>
+<rect x="14" y="94" width="266" height="22" rx="6" class="f-card"/><rect x="21" y="100" width="10" height="10" rx="2" class="f-acc"/><text x="38" y="108" class="t" font-size="8.5" font-weight="700">Followers and following</text><rect x="12" y="92" width="270" height="26" rx="6" class="hl"/>
+<rect x="14" y="122" width="266" height="22" rx="6" class="f-card"/><rect x="21" y="128" width="10" height="10" rx="2" class="f-card2"/><text x="38" y="136" class="t" font-size="8.5">Messages</text></g></svg><figcaption>Select information</figcaption></figure></li>
+<li id="meta-4"><div class="body"><h3><span class="n" aria-hidden="true">4</span>JSON, all time</h3><p>Set the format to JSON and the date range to All time, then create the export.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Export options"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="14" y="16" width="292" height="228" rx="10" class="f-dev"/>
+<rect x="16" y="18" width="288" height="224" rx="8" class="f-screen"/>
+<path d="M16 26a8 8 0 0 1 8-8h272a8 8 0 0 1 8 8v14H16z" class="f-card2"/>
+<circle cx="28" cy="29" r="3" fill="#ff5f57"/><circle cx="38" cy="29" r="3" fill="#febc2e"/><circle cx="48" cy="29" r="3" fill="#28c840"/>
+<rect x="62" y="22" width="224" height="14" rx="7" class="f-screen"/><text x="70" y="32" class="t tm" font-size="7.5">accountscenter.instagram.com</text>
+<g transform="translate(16 40)"><text x="14" y="24" class="t" font-size="11" font-weight="700">Create export</text>
+<text x="14" y="46" class="t tm" font-size="8.5">Format</text><rect x="110" y="34" width="100" height="20" rx="5" class="f-card"/><text x="118" y="48" class="t" font-size="9" font-weight="700">JSON</text><rect x="106" y="31" width="108" height="26" rx="6" class="hl"/>
+<text x="14" y="82" class="t tm" font-size="8.5">Date range</text><rect x="110" y="70" width="100" height="20" rx="5" class="f-card"/><text x="118" y="84" class="t" font-size="9" font-weight="700">All time</text><rect x="106" y="67" width="108" height="26" rx="6" class="hl"/>
+<text x="14" y="118" class="t tm" font-size="8.5">Media quality</text><rect x="110" y="106" width="100" height="20" rx="5" class="f-card"/><text x="118" y="120" class="t" font-size="9">Any</text><rect x="14" y="146" width="90" height="20" rx="10" class="f-acc"/><text x="59" y="159" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Create files</text></g></svg><figcaption>Export options</figcaption></figure></li>
+<li id="meta-5"><div class="body"><h3><span class="n" aria-hidden="true">5</span>Wait for the email</h3><p>The files arrive by email, usually within some hours. Download the zip.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Email notification"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="14" y="16" width="292" height="228" rx="10" class="f-dev"/>
+<rect x="16" y="18" width="288" height="224" rx="8" class="f-screen"/>
+<path d="M16 26a8 8 0 0 1 8-8h272a8 8 0 0 1 8 8v14H16z" class="f-card2"/>
+<circle cx="28" cy="29" r="3" fill="#ff5f57"/><circle cx="38" cy="29" r="3" fill="#febc2e"/><circle cx="48" cy="29" r="3" fill="#28c840"/>
+<rect x="62" y="22" width="224" height="14" rx="7" class="f-screen"/><text x="70" y="32" class="t tm" font-size="7.5">mail</text>
+<g transform="translate(16 40)"><rect x="90" y="30" width="110" height="76" rx="8" class="f-card"/><path d="M92 34l53 38 53-38" class="f-line" stroke-width="2"/>
+<text x="145" y="94" class="t" font-size="8" font-weight="700" text-anchor="middle">Your information is ready</text><text x="145" y="126" class="t" font-size="10" font-weight="700" text-anchor="middle">Arrives by email</text><text x="145" y="140" class="t tm" font-size="9" text-anchor="middle">in a few hours</text><rect x="105" y="150" width="80" height="18" rx="9" class="f-acc"/><text x="145" y="162" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Download zip</text><rect x="101" y="147" width="88" height="24" rx="12" class="hl"/></g></svg><figcaption>Email notification</figcaption></figure></li>
+<li id="meta-6"><div class="body"><h3><span class="n" aria-hidden="true">6</span>Import the zip</h3><p>In the app open Settings and import the zip. Follower-since dates are added to your accounts.</p></div>
+<figure><svg class="ill" viewBox="0 0 320 260" role="img" aria-label="Import in Settings"><rect width="320" height="260" rx="14" class="f-bg"/>
+<rect x="85" y="8" width="150" height="248" rx="24" class="f-dev"/>
+<rect x="91" y="14" width="138" height="236" rx="19" class="f-screen"/>
+<rect x="141" y="19" width="38" height="8" rx="4" class="f-dev"/>
+<g transform="translate(91 14)"><text x="10" y="38" class="t" font-size="10" font-weight="700">Insta Clean NoBS</text><text x="10" y="50" class="t tm" font-size="8">Settings  &gt;  Data</text>
+<rect x="10" y="66" width="118" height="52" rx="8" class="f-card"/><text x="18" y="82" class="t" font-size="8.5" font-weight="700">Meta export (.zip)</text><text x="18" y="94" class="t tm" font-size="7.5">followers_and_following</text><rect x="18" y="100" width="70" height="14" rx="7" class="f-acc"/><text x="53" y="110" class="t tw" font-size="8" font-weight="700" text-anchor="middle">Import zip</text><rect x="15" y="97" width="76" height="20" rx="10" class="hl"/>
+<rect x="10" y="128" width="118" height="40" rx="8" class="f-card"/><circle cx="24" cy="148" r="5" class="f-green"/><text x="34" y="146" class="t" font-size="8">Follower-since dates</text><text x="34" y="158" class="t tm" font-size="7.5">added for 4,790 accounts</text></g></svg><figcaption>Import in Settings</figcaption></figure></li>
+</ol>
+</section>
+  <p style="margin:1rem 0 3rem;color:var(--muted)">Before you run anything for real, read <a href="./#risks">the limits and risks</a> and do a dry run first.</p>
+</div>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <nav aria-label="Footer"><a href="./">Home</a><a href="viewer.html">Viewer</a><a href="https://github.com/amirhp-com/insta-clean-nobs">GitHub</a></nav>
+    <p>MIT License, 2026 AmirhpCom. Not affiliated with Instagram or Meta.</p>
+  </div>
+</footer>
+<script src="app.js" defer></script>
+<script src="guide.js" defer></script>
+</body>
+</html>
