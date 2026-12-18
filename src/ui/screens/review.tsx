@@ -1,0 +1,524 @@
+import { computed, signal } from '@preact/signals';
+import { useEffect, useState } from 'preact/hooks';
+import type { Account, ProtectReason, ScoreResult } from '../../types';
+import { fmtCount, fmtDuration } from '../../util';
+import { estimateDuration } from '../../queue/scheduler';
+import { Avatar, Badge, Empty, ScoreMeter, Segmented, Sheet, SkeletonRows, Toggle } from '../components';
+import { Icon } from '../icons';
+import {
+  ACTIONS,
+  EMPTY_FILTERS,
+  SORTS,
+  TABS,
+  activeFilterCount,
+  appliesTo,
+  filterAccounts,
+  fmtMonth,
+  isGone,
+  isProtected,
+  roughDuration,
+  scoreOf,
+  tabCounts,
+  type Filters,
+  type MainAction,
+  type SortId,
+  type TabId,
+} from '../model';
+import { accounts, accountsLoaded, attempt, loadRuns, patchAccount, route, scores, settings, svc, toast } from '../state';
+import { VirtualList } from '../vlist';
+
+export const ROW_H = 132;
+
+const tab = signal<TabId>('ghosts');
+const text = signal('');
+const filters = signal<Filters>(EMPTY_FILTERS);
+const sort = signal<SortId>('score');
+export const selected = signal<Set<string>>(new Set());
+
+const counts = computed(() => tabCounts(accounts.value, scores.value));
+const filtered = computed(() =>
+  filterAccounts(accounts.value, scores.value, {
+    tab: tab.value,
+    text: text.value,
+    filters: filters.value,
+    sort: sort.value,
+    selected: filters.value.checked === 'any' ? new Set() : selected.value,
+  }),
+);
+const selectable = computed(() => {
+  const s = scores.value;
+  return filtered.value.filter((a) => !isProtected(a, scoreOf(s, a.id)));
+});
+
+const setSel = (next: Set<string>) => (selected.value = next);
+const toggleSel = (id: string) => {
+  const next = new Set(selected.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  setSel(next);
+};
+
+const PROTECT_LABEL: Record<ProtectReason, string> = {
+  mutual: 'Mutual',
+  verified: 'Verified',
+  engaged: 'Engaged',
+  dm: 'DM',
+  kept: 'Kept',
+};
+
+const FOLLOWING_TABS: TabId[] = ['notBack', 'following', 'kept'];
+
+function Interactions({ a }: { a: Account }) {
+  const e = a.engagement;
+  const items = [
+    { on: e.likes > 0, icon: 'heart' as const, text: e.likes ? `Liked ${e.likes} of your posts` : 'No likes' },
+    { on: e.comments > 0, icon: 'comment' as const, text: e.comments ? `Commented ${e.comments} times` : 'No comments' },
+    { on: e.storyViews > 0, icon: 'eye' as const, text: e.storyViews ? 'Viewed your story' : 'No story views' },
+    { on: e.dmThread, icon: 'dm' as const, text: e.dmThread ? 'You have a DM thread' : 'No DMs' },
+  ];
+  const label = items.filter((i) => i.on).map((i) => i.text).join(', ') || 'No interactions found';
+  return (
+    <span class="inter" role="img" aria-label={label} title={label}>
+      {items.map((i) => (
+        <span class={i.on ? 'inter__i on' : 'inter__i'}>
+          <Icon name={i.icon} size={14} filled={i.on && i.icon === 'heart'} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function since(a: Account, t: TabId): string {
+  if (FOLLOWING_TABS.includes(t)) {
+    if (a.iFollowedAt) return `You followed ${fmtMonth(a.iFollowedAt)}`;
+    if (a.followingIndex != null) return `#${a.followingIndex + 1} newest followed`;
+    return '';
+  }
+  if (a.followedMeAt) return `Follower since ${fmtMonth(a.followedMeAt)}`;
+  if (a.followerIndex != null) return `#${a.followerIndex + 1} newest`;
+  return '';
+}
+
+function stats(a: Account): string {
+  if (isGone(a)) return 'Account gone or deactivated';
+  const p = a.profile;
+  if (!p) return a.isPrivate ? 'Private · not checked yet' : 'Not checked yet';
+  const parts = [`${fmtCount(p.followers)} followers`, `${fmtCount(p.following)} following`, `${fmtCount(p.posts)} posts`];
+  if (!p.postsVisible) parts.push('posts hidden');
+  else if (p.lastPostAt) parts.push(`last post ${fmtMonth(p.lastPostAt)}`);
+  return parts.join(' · ');
+}
+
+export function ReviewRow({ a, r, t, checked, threshold, onToggle }: { a: Account; r: ScoreResult; t: TabId; checked: boolean; threshold: number; onToggle: (id: string) => void }) {
+  const prot = isProtected(a, r);
+  const sub = since(a, t);
+  const rel = FOLLOWING_TABS.includes(t) ? (a.followsMe ? 'Follows you' : '') : a.iFollow ? 'You follow' : '';
+  const chips = r.reasons.filter((x) => x.weight > 0);
+  return (
+    <div class={checked ? 'arow is-checked' : 'arow'}>
+      <button
+        type="button"
+        role="checkbox"
+        class="check"
+        aria-checked={checked}
+        aria-disabled={prot}
+        aria-label={prot ? `@${a.username} is protected` : `Select @${a.username}`}
+        onClick={() => !prot && onToggle(a.id)}
+      >
+        <span class="check__box">{prot ? <Icon name="lock" size={14} /> : checked && <Icon name="check" size={14} />}</span>
+      </button>
+      <Avatar url={a.picUrl} username={a.username} fullName={a.fullName} noPic={a.defaultPic} size={44} />
+      <div class="arow__main">
+        <div class="arow__l1">
+          <a class="uname" href={`https://www.instagram.com/${encodeURIComponent(a.username)}/`} target="_blank" rel="noopener noreferrer">
+            @{a.username}
+          </a>
+          {a.isVerified && (
+            <span class="verified" title="Verified">
+              <Icon name="verified" size={14} />
+            </span>
+          )}
+          {rel && <span class="rel">{rel}</span>}
+        </div>
+        <div class="arow__l2">
+          {a.fullName && <span class="fname">{a.fullName}</span>}
+          {sub && <span class="sub">{sub}</span>}
+        </div>
+        <div class="arow__l3">{stats(a)}</div>
+        <div class="chips" aria-label="Reasons">
+          {chips.length ? chips.map((c) => <span class="chip">{c.label}</span>) : <span class="chip chip--quiet">No ghost signals</span>}
+        </div>
+        <div class="arow__l5">
+          <Interactions a={a} />
+          {r.protections.map((p) => (
+            <span class={a.overrideProtection ? 'pbadge is-off' : 'pbadge'}>
+              <Icon name="shield" size={11} />
+              {PROTECT_LABEL[p]}
+            </span>
+          ))}
+          {r.protections.length > 0 && (
+            <button
+              type="button"
+              class="link-btn"
+              aria-label={a.overrideProtection ? `Protect @${a.username} again` : `Override protection for @${a.username}`}
+              onClick={() => {
+                const on = !a.overrideProtection;
+                if (!on && checked) onToggle(a.id);
+                void patchAccount(a.id, { overrideProtection: on });
+              }}
+            >
+              {a.overrideProtection ? 'Protect' : 'Override'}
+            </button>
+          )}
+        </div>
+      </div>
+      <div class="arow__side">
+        <button
+          type="button"
+          class={a.kept ? 'star is-on' : 'star'}
+          aria-pressed={a.kept}
+          aria-label={a.kept ? `Remove @${a.username} from keep list` : `Keep @${a.username}`}
+          onClick={() => {
+            if (!a.kept && checked) onToggle(a.id);
+            void patchAccount(a.id, { kept: !a.kept });
+          }}
+        >
+          <Icon name="star" size={20} filled={a.kept} />
+        </button>
+        {scores.value.size > 0 && <ScoreMeter score={r.score} threshold={threshold} />}
+      </div>
+    </div>
+  );
+}
+
+function FilterSheet({ onClose }: { onClose: () => void }) {
+  const f = filters.value;
+  const set = (patch: Partial<Filters>) => (filters.value = { ...filters.value, ...patch });
+  const flags: { key: keyof Filters; label: string }[] = [
+    { key: 'noPosts', label: 'No posts' },
+    { key: 'noPhoto', label: 'No photo' },
+    { key: 'private', label: 'Private' },
+    { key: 'neverEngaged', label: 'Never engaged' },
+    { key: 'gone', label: 'Gone' },
+  ];
+  return (
+    <Sheet
+      title="Filters"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" class="btn" onClick={() => (filters.value = EMPTY_FILTERS)}>
+            Reset
+          </button>
+          <button type="button" class="btn btn--primary" onClick={onClose}>
+            Show {filtered.value.length.toLocaleString()}
+          </button>
+        </>
+      }
+    >
+      <div class="field">
+        <span class="field__label">Show only</span>
+        <div class="pills">
+          {flags.map((x) => (
+            <button type="button" class="pill" aria-pressed={!!f[x.key]} onClick={() => set({ [x.key]: !f[x.key] })}>
+              {f[x.key] && <Icon name="check" size={14} />}
+              {x.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="field">
+        <span class="field__label">
+          Score <span class="tabnum">{f.scoreMin}–{f.scoreMax}</span>
+        </span>
+        <label class="range">
+          <span>Min</span>
+          <input type="range" min={0} max={100} step={5} value={f.scoreMin} aria-label="Minimum score" onInput={(e) => set({ scoreMin: Math.min(Number((e.target as HTMLInputElement).value), f.scoreMax) })} />
+        </label>
+        <label class="range">
+          <span>Max</span>
+          <input type="range" min={0} max={100} step={5} value={f.scoreMax} aria-label="Maximum score" onInput={(e) => set({ scoreMax: Math.max(Number((e.target as HTMLInputElement).value), f.scoreMin) })} />
+        </label>
+      </div>
+      <div class="field">
+        <span class="field__label">Selection</span>
+        <Segmented
+          label="Selection"
+          value={f.checked}
+          onChange={(v) => set({ checked: v })}
+          options={[
+            { value: 'any', label: 'All' },
+            { value: 'checked', label: 'Checked' },
+            { value: 'unchecked', label: 'Unchecked' },
+          ]}
+        />
+      </div>
+    </Sheet>
+  );
+}
+
+function ConfirmSheet({ type, onClose }: { type: MainAction; onClose: () => void }) {
+  const meta = ACTIONS[type];
+  const sel = selected.value;
+  const targets = accounts.value.filter((a) => sel.has(a.id) && appliesTo(type, a));
+  const skipped = sel.size - targets.length;
+  const [dry, setDry] = useState(settings.value.dryRun);
+  const [eta, setEta] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => estimateDuration(targets.length, type))
+      .catch(() => roughDuration(targets.length, settings.value.pacing, type))
+      .then((ms) => live && setEta(ms));
+    return () => {
+      live = false;
+    };
+  }, [targets.length, type]);
+
+  const noun = type === 'remove_follower' ? (targets.length === 1 ? 'follower' : 'followers') : targets.length === 1 ? 'account' : 'accounts';
+  const confirm = async () => {
+    setBusy(true);
+    const run = await attempt('Could not queue the run', () =>
+      svc().scheduler.createRun(
+        type,
+        targets.map((a) => ({ id: a.id, username: a.username, picUrl: a.picUrl })),
+        { dryRun: dry },
+      ),
+    );
+    setBusy(false);
+    if (!run) return;
+    toast('success', `Queued ${targets.length.toLocaleString()} ${meta.noun}`, dry ? 'Dry run: nothing changes on Instagram.' : 'It runs slowly in the background. Keep this tab open.');
+    selected.value = new Set();
+    onClose();
+    await loadRuns().catch(() => {});
+    route.value = 'queue';
+  };
+
+  return (
+    <Sheet
+      title={`${meta.verb} ${targets.length.toLocaleString()} ${noun}?`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" class="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" class={type === 'block' ? 'btn btn--danger' : 'btn btn--primary'} disabled={!targets.length || busy} onClick={confirm}>
+            {busy ? 'Queuing…' : dry ? `Start dry run` : `${meta.verb} ${targets.length.toLocaleString()}`}
+          </button>
+        </>
+      }
+    >
+      <dl class="facts">
+        <div>
+          <dt>Accounts</dt>
+          <dd class="tabnum">{targets.length.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Estimated time</dt>
+          <dd>{eta == null ? '…' : targets.length ? `about ${fmtDuration(eta)}` : '—'}</dd>
+        </div>
+      </dl>
+      {skipped > 0 && (
+        <p class="note">
+          <Icon name="info" size={16} />
+          {skipped.toLocaleString()} selected {skipped === 1 ? 'account is' : 'accounts are'} skipped:{' '}
+          {type === 'remove_follower' ? 'they don’t follow you.' : 'you don’t follow them.'}
+        </p>
+      )}
+      <Toggle
+        label="Dry run"
+        checked={dry}
+        onChange={setDry}
+        hint={dry ? 'Goes through the list at the real pace but changes nothing on Instagram.' : 'Real actions on your account.'}
+      />
+      <p class="note note--warn">
+        <Icon name="undo" size={16} />
+        {meta.undoNote}
+      </p>
+    </Sheet>
+  );
+}
+
+export function ReviewScreen() {
+  const [draft, setDraft] = useState(text.value);
+  const [showFilters, setShowFilters] = useState(false);
+  const [confirm, setConfirm] = useState<MainAction | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => (text.value = draft), 140);
+    return () => clearTimeout(t);
+  }, [draft]);
+
+  const list = filtered.value;
+  const sel = selected.value;
+  const s = scores.value;
+  const threshold = settings.value.scoring.threshold;
+  const nFilters = activeFilterCount(filters.value);
+  const all = accounts.value;
+  const c = counts.value;
+
+  let body;
+  if (!accountsLoaded.value) body = <SkeletonRows count={7} height={ROW_H} />;
+  else if (!all.length)
+    body = (
+      <Empty
+        icon="scan"
+        title="No accounts yet"
+        action={
+          <button type="button" class="btn btn--primary" onClick={() => (route.value = 'scan')}>
+            Go to Scan
+          </button>
+        }
+      >
+        Run a scan to load your followers and the accounts you follow. Everything stays in this browser.
+      </Empty>
+    );
+  else if (!list.length)
+    body = (
+      <Empty
+        icon={tab.value === 'ghosts' ? 'shield' : 'search'}
+        title={draft || nFilters ? 'Nothing matches' : tab.value === 'ghosts' ? 'No ghost suggestions' : 'Nothing here'}
+        action={
+          draft || nFilters ? (
+            <button
+              type="button"
+              class="btn"
+              onClick={() => {
+                setDraft('');
+                filters.value = EMPTY_FILTERS;
+              }}
+            >
+              Clear search and filters
+            </button>
+          ) : undefined
+        }
+      >
+        {draft || nFilters
+          ? 'Try a shorter search or fewer filters.'
+          : tab.value === 'ghosts'
+            ? `No follower scores ${threshold} or more yet. Run the deep check, or lower the threshold in Settings.`
+            : TABS.find((x) => x.id === tab.value)?.hint}
+      </Empty>
+    );
+  else
+    body = (
+      <VirtualList
+        items={list}
+        rowHeight={ROW_H}
+        label={TABS.find((x) => x.id === tab.value)!.label}
+        getKey={(a) => a.id}
+        resetKey={`${tab.value}|${text.value}|${sort.value}|${JSON.stringify(filters.value)}`}
+        padEnd={sel.size ? 140 : 24}
+        render={(a) => <ReviewRow a={a} r={scoreOf(s, a.id)} t={tab.value} checked={sel.has(a.id)} threshold={threshold} onToggle={toggleSel} />}
+      />
+    );
+
+  const chosen = sel.size ? all.filter((a) => sel.has(a.id)) : [];
+  const n = (t: MainAction) => chosen.reduce((k, a) => k + (appliesTo(t, a) ? 1 : 0), 0);
+  const preferred: MainAction = FOLLOWING_TABS.includes(tab.value) ? 'unfollow' : 'remove_follower';
+  const other: MainAction = preferred === 'unfollow' ? 'remove_follower' : 'unfollow';
+  const primary: MainAction = sel.size && !n(preferred) && n(other) ? other : preferred;
+  const order: MainAction[] = primary === 'unfollow' ? ['unfollow', 'remove_follower', 'block'] : ['remove_follower', 'unfollow', 'block'];
+  const nSelectable = selectable.value.length;
+
+  return (
+    <div class="review">
+      <h1 class="sr-only">Review</h1>
+      <div class="review__top">
+        <div class="tabs" role="tablist" aria-label="Lists">
+          {TABS.map((t) => (
+            <button
+              type="button"
+              role="tab"
+              class="tab"
+              aria-selected={tab.value === t.id}
+              title={t.hint}
+              onClick={() => (tab.value = t.id)}
+            >
+              {t.label}
+              <span class="tab__count tabnum">{fmtCount(c[t.id])}</span>
+            </button>
+          ))}
+        </div>
+        <div class="toolbar">
+          <label class="search">
+            <Icon name="search" size={18} />
+            <input
+              type="search"
+              placeholder="Search"
+              aria-label="Search username or name"
+              value={draft}
+              onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck={false}
+            />
+          </label>
+          <button type="button" class="btn btn--icon-label" aria-label={`Filters${nFilters ? `, ${nFilters} active` : ''}`} onClick={() => setShowFilters(true)}>
+            <Icon name="filter" size={18} />
+            <span class="hide-sm">Filters</span>
+            {nFilters > 0 && <span class="dot-count">{nFilters}</span>}
+          </button>
+          <label class="select">
+            <Icon name="sort" size={18} />
+            <select aria-label="Sort by" value={sort.value} onChange={(e) => (sort.value = (e.target as HTMLSelectElement).value as SortId)}>
+              {SORTS.map((o) => (
+                <option value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {all.length > 0 && (
+          <div class="listbar">
+            <span class="listbar__count tabnum">{list.length.toLocaleString()} {list.length === 1 ? 'account' : 'accounts'}</span>
+            <span class="listbar__actions">
+              {nSelectable > 0 && (
+                <button type="button" class="link-btn" onClick={() => setSel(new Set([...sel, ...selectable.value.map((a) => a.id)]))}>
+                  Select all {nSelectable.toLocaleString()}
+                </button>
+              )}
+              {sel.size > 0 && (
+                <button type="button" class="link-btn" onClick={() => setSel(new Set())}>
+                  Clear selection
+                </button>
+              )}
+            </span>
+          </div>
+        )}
+      </div>
+      <div class="review__list">{body}</div>
+      {sel.size > 0 && (
+        <div class="actionbar" role="region" aria-label="Selected accounts">
+          <div class="actionbar__info">
+            <strong class="tabnum">{sel.size.toLocaleString()}</strong> selected
+            {settings.value.dryRun && <Badge tone="accent">Dry run</Badge>}
+          </div>
+          <div class="actionbar__btns">
+            {order.map((t) => {
+              const k = n(t);
+              const cls = t === primary ? 'btn btn--primary' : t === 'block' ? 'btn btn--danger-ghost' : 'btn';
+              return (
+                <button type="button" class={cls} disabled={!k} onClick={() => setConfirm(t)} aria-label={`${ACTIONS[t].button}, ${k} accounts`}>
+                  {t === 'remove_follower' ? (
+                    <>
+                      <span class="hide-sm">Remove follower</span>
+                      <span class="show-sm">Remove</span>
+                    </>
+                  ) : (
+                    ACTIONS[t].button
+                  )}
+                  {k !== sel.size && k > 0 && <span class="btn__n tabnum">{k.toLocaleString()}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {showFilters && <FilterSheet onClose={() => setShowFilters(false)} />}
+      {confirm && <ConfirmSheet type={confirm} onClose={() => setConfirm(null)} />}
+    </div>
+  );
+}

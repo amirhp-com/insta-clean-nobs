@@ -1,0 +1,192 @@
+import type { ScanPhase, ScanPhaseState } from '../../types';
+import { fmtCount, fmtDate, fmtDuration } from '../../util';
+import { Bar, Card, Countdown } from '../components';
+import { Icon } from '../icons';
+import { fmtClock } from '../model';
+import { accounts, attempt, nowTick, route, scan, scanRunning, svc } from '../state';
+import { KeepOpenBanner } from './shared';
+
+const PHASES: { id: ScanPhase; title: string; desc: string }[] = [
+  { id: 'followers', title: 'Followers', desc: 'Everyone who follows you, newest first.' },
+  { id: 'following', title: 'Following', desc: 'Everyone you follow.' },
+  { id: 'engagement', title: 'Engagement', desc: 'Likes and comments on your recent posts, story viewers and DM threads.' },
+  { id: 'profiles', title: 'Deep check', desc: 'Opens the profile of likely ghosts for post count and last post. Slow on purpose.' },
+];
+
+const STATUS_TEXT: Record<ScanPhaseState['status'], string> = {
+  idle: 'Not started',
+  running: 'Scanning',
+  paused: 'Paused',
+  done: 'Done',
+  error: 'Error',
+};
+
+function expected(id: ScanPhase): number | undefined {
+  const st = scan.value;
+  if (id === 'followers') return st.viewer?.followers ?? st.phases.followers.total;
+  if (id === 'following') return st.viewer?.following ?? st.phases.following.total;
+  if (id === 'profiles') return st.phases.profiles.total ?? (st.profileQueue.length ? st.profileQueue.length + st.phases.profiles.fetched : undefined);
+  return st.phases[id].total;
+}
+
+function eta(p: ScanPhaseState, total?: number): number | undefined {
+  if (p.status !== 'running' || !p.startedAt || !total || p.fetched <= 0 || p.fetched >= total) return undefined;
+  const rate = p.fetched / Math.max(1, nowTick.value - p.startedAt);
+  return (total - p.fetched) / rate;
+}
+
+function Step({ i, id, title, desc }: { i: number; id: ScanPhase; title: string; desc: string }) {
+  const p = scan.value.phases[id];
+  const total = expected(id);
+  const left = eta(p, total);
+  const gap = id === 'followers' && p.status === 'done' && total && total > p.fetched ? total - p.fetched : 0;
+  const icon = p.status === 'done' ? <Icon name="check" size={16} /> : p.status === 'error' ? <Icon name="alert" size={16} /> : p.status === 'paused' ? <Icon name="pause" size={14} /> : <span>{i + 1}</span>;
+  return (
+    <li class={`step step--${p.status}`} aria-current={p.status === 'running' ? 'step' : undefined}>
+      <span class="step__dot" aria-hidden="true">{icon}</span>
+      <div class="step__body">
+        <div class="step__head">
+          <h3 class="step__title">{title}</h3>
+          <span class="step__status">{STATUS_TEXT[p.status]}</span>
+        </div>
+        <p class="step__desc">{desc}</p>
+        {(p.fetched > 0 || total) && (
+          <div class="step__progress">
+            <span class="tabnum">
+              <strong>{fmtCount(p.fetched)}</strong>
+              {total ? ` of ${fmtCount(total)}` : ''}
+            </span>
+            {left != null && <span class="muted">about {fmtDuration(left)} left</span>}
+          </div>
+        )}
+        {total && p.status !== 'idle' ? <Bar value={p.fetched / total} tone={p.status === 'done' ? 'success' : p.status === 'error' ? 'danger' : 'accent'} /> : null}
+        {gap > 0 && (
+          <p class="step__note">
+            {fmtCount(gap)} fewer than your profile shows. Instagram’s count includes deactivated and restricted accounts, so the list is usually a little shorter.
+          </p>
+        )}
+        {p.error && <p class="step__note step__note--danger">{p.error}</p>}
+      </div>
+    </li>
+  );
+}
+
+function Waiting() {
+  const until = scan.value.resumeAt;
+  if (!until || until <= nowTick.value) return null;
+  const d = new Date(until);
+  const daily = until - nowTick.value > 2 * 3600000 || (d.getHours() === 0 && d.getMinutes() === 0);
+  return (
+    <div class="callout callout--warn" role="status">
+      <Icon name={daily ? 'queue' : 'pause'} />
+      <div>
+        <strong>{daily ? 'Daily limit reached' : 'Cooling down'}</strong>
+        <p>
+          {daily ? (
+            <>
+              The deep check stopped for today to stay under Instagram’s radar. It continues at {fmtClock(until)} (in <Countdown until={until} />).
+            </>
+          ) : (
+            <>
+              Instagram asked for a slower pace. Continuing in <Countdown until={until} />.
+            </>
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function ScanScreen() {
+  const st = scan.value;
+  const running = scanRunning.value;
+  const paused = Object.values(st.phases).some((p) => p.status === 'paused');
+  const started = Object.values(st.phases).some((p) => p.status !== 'idle');
+  const s = () => svc().scanner;
+
+  const start = (phases?: ScanPhase[]) => void attempt('Scan stopped', () => s().start(phases));
+
+  return (
+    <div class="screen">
+      <div class="screen__inner">
+        <header class="page-head">
+          <h1 class="page-title">Scan</h1>
+          <p class="page-sub">
+            {st.viewer ? (
+              <>
+                <strong>@{st.viewer.username}</strong>
+                {st.viewer.followers != null && <> · {fmtCount(st.viewer.followers)} followers</>}
+                {st.viewer.following != null && <> · {fmtCount(st.viewer.following)} following</>}
+              </>
+            ) : (
+              'Reads your lists slowly, page by page, and keeps everything in this browser.'
+            )}
+          </p>
+          {st.lastFullScanAt && <p class="page-meta">Last full scan {fmtDate(st.lastFullScanAt)}</p>}
+        </header>
+
+        {running && <KeepOpenBanner what="scan" />}
+        <Waiting />
+
+        <Card>
+          <ol class="steps">
+            {PHASES.map((p, i) => (
+              <Step i={i} {...p} />
+            ))}
+          </ol>
+          <div class="btn-row">
+            {running ? (
+              <>
+                <button type="button" class="btn btn--primary" onClick={() => s().pause()}>
+                  <Icon name="pause" size={18} /> Pause
+                </button>
+                <button type="button" class="btn" onClick={() => s().stop()}>
+                  <Icon name="stop" size={18} /> Stop
+                </button>
+              </>
+            ) : paused ? (
+              <>
+                <button type="button" class="btn btn--primary" onClick={() => s().resume()}>
+                  <Icon name="play" size={18} /> Resume
+                </button>
+                <button type="button" class="btn" onClick={() => s().stop()}>
+                  <Icon name="stop" size={18} /> Stop
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" class="btn btn--primary" onClick={() => start()}>
+                  <Icon name="play" size={18} /> {started ? 'Scan again' : 'Start full scan'}
+                </button>
+                <button type="button" class="btn" onClick={() => start(['followers', 'following'])}>
+                  Lists only
+                </button>
+              </>
+            )}
+          </div>
+        </Card>
+
+        {accounts.value.length > 0 && !running && (
+          <Card>
+            <div class="inline-cta">
+              <p>
+                <strong class="tabnum">{fmtCount(accounts.value.length)}</strong> accounts saved. Review the suggestions when you’re ready.
+              </p>
+              <button type="button" class="btn" onClick={() => (route.value = 'review')}>
+                Review <Icon name="chevron" size={16} />
+              </button>
+            </div>
+          </Card>
+        )}
+
+        <p class="fineprint">
+          Tip: importing Meta’s “Download your information” export adds the date each person followed you. You can do it in{' '}
+          <button type="button" class="link-btn" onClick={() => (route.value = 'settings')}>
+            Settings
+          </button>
+          .
+        </p>
+      </div>
+    </div>
+  );
+}
