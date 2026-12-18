@@ -1,0 +1,58 @@
+import type { ActionType, PacingPreset, PacingSettings, ScanState, Settings } from './types';
+
+const caps = (n: number): Record<ActionType, number> => ({
+  remove_follower: n,
+  unfollow: n,
+  block: Math.round(n / 2),
+  follow: Math.round(n / 2),
+  unblock: n,
+});
+
+export const PACING_PRESETS: Record<Exclude<PacingPreset, 'custom'>, PacingSettings> = {
+  safe: {
+    preset: 'safe',
+    minDelaySec: 60,
+    maxDelaySec: 150,
+    batchSize: 15,
+    batchPauseMin: 30,
+    dailyCaps: caps(150),
+    activeHours: { start: 8, end: 24 },
+    scanDelayMs: [2500, 6000],
+    profileDelaySec: [8, 20],
+    profileDailyCap: 1200,
+    verifyEvery: 20,
+  },
+  balanced: {
+    preset: 'balanced',
+    minDelaySec: 40,
+    maxDelaySec: 100,
+    batchSize: 25,
+    batchPauseMin: 20,
+    dailyCaps: caps(250),
+    activeHours: { start: 7, end: 24 },
+    scanDelayMs: [1500, 4000],
+    profileDelaySec: [5, 12],
+    profileDailyCap: 2000,
+    verifyEvery: 20,
+  },
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  pacing: PACING_PRESETS.safe,
+  scoring: { preset: 'normal', threshold: 60, engagementPosts: 30 },
+  dryRun: true,
+  telegram: { enabled: false, token: '', chatId: '' },
+  notifyLocal: true,
+  theme: 'auto',
+  acceptedRisk: false,
+};
+
+export const emptyScanState = (): ScanState => ({
+  phases: {
+    followers: { phase: 'followers', status: 'idle', fetched: 0 },
+    following: { phase: 'following', status: 'idle', fetched: 0 },
+    engagement: { phase: 'engagement', status: 'idle', fetched: 0 },
+    profiles: { phase: 'profiles', status: 'idle', fetched: 0 },
+  },
+  profileQueue: [],
+});
