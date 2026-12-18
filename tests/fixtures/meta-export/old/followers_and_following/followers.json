@@ -1,0 +1,6 @@
+{
+  "relationships_followers": [
+    {"string_list_data": [{"href": "https://www.instagram.com/anna.rose", "value": "anna.rose", "timestamp": 1617235200}]},
+    {"string_list_data": [{"href": "https://www.instagram.com/bob_lee", "value": "bob_lee", "timestamp": 1700000000}]}
+  ]
+}
