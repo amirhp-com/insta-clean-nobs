@@ -79,8 +79,8 @@ export const scores = computed(() => {
   const st = scan.value;
   return scoreMap(accounts.value, cfg, {
     now: Date.now(),
-    engagementScanned: st.phases.engagement.status === 'done',
-    postsChecked: cfg.engagementPosts,
+    engagementScanned: st.phases.engagement.status === 'done' && st.phases.engagement.fetched > 0,
+    postsChecked: st.phases.engagement.fetched,
   });
 });
 

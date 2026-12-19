@@ -166,6 +166,7 @@ export interface PacingSettings {
   scanDelayMs: [number, number];
   /** random gap between two deep profile checks, seconds */
   profileDelaySec: [number, number];
+  /** requests of the deep check per day, one or two per profile */
   profileDailyCap: number;
   /** re-check friendship of a few done items every N actions (silent-block check) */
   verifyEvery: number;
@@ -202,6 +203,8 @@ export interface ScanPhaseState {
   error?: string;
   /** what Instagram answered, shown under the error */
   errorDetail?: string;
+  /** parts Instagram did not let us read; the phase went on without them */
+  missed?: string[];
   startedAt?: number;
   finishedAt?: number;
 }
@@ -231,6 +234,8 @@ export type IgErrorKind =
   | 'checkpoint'
   | 'login_required'
   | 'not_found'
+  /** Instagram no longer serves this address; says nothing about the account asked for */
+  | 'unavailable'
   | 'network'
   | 'unknown';
 
@@ -247,7 +252,7 @@ export class IgError extends Error {
   }
   /** errors that must stop all work and wait (cooldown or user action) */
   get isBlocking(): boolean {
-    return this.kind !== 'not_found' && this.kind !== 'unknown';
+    return this.kind !== 'not_found' && this.kind !== 'unavailable' && this.kind !== 'unknown';
   }
 }
 
@@ -257,7 +262,9 @@ export interface IgApi {
   viewer(): Promise<{ id: UserId; username: string; followers?: number; following?: number }>;
   followers(userId: UserId, cursor?: string): Promise<Page<ListUser>>;
   following(userId: UserId, cursor?: string): Promise<Page<ListUser>>;
-  profile(username: string): Promise<ProfileInfo & ListUser>;
+  /** lastPostAt is left out, it takes a request of its own: lastPost() */
+  profile(userId: UserId): Promise<ProfileInfo & ListUser>;
+  lastPost(username: string): Promise<number | undefined>;
   myMedia(userId: UserId, cursor?: string): Promise<Page<{ id: string; code: string; takenAt: number }>>;
   likers(mediaId: string): Promise<ListUser[]>;
   comments(mediaId: string, cursor?: string): Promise<Page<{ user: ListUser; at: number }>>;

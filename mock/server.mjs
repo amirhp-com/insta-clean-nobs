@@ -21,6 +21,8 @@ const FEED_PAGE = 12;
 const COMMENT_PAGE = 15;
 const VIEWER_PAGE = 50;
 const INBOX_PAGE = 20;
+// what Instagram answers for an address it has retired
+const GONE_PAGE = '<!DOCTYPE html><title>Page Not Found</title>';
 
 const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
 const flag = (v) => v === '1' || v === 'true' || v === true;
@@ -101,35 +103,56 @@ export function createMockServer(options = {}) {
     return { slice, next };
   };
 
-  function webProfile(username) {
-    const id = username === world.viewer.username ? VIEWER_ID : world.byName.get(username);
-    const u = id && user(id);
-    if (!u || u.deactivated || world.blocked.has(id)) return null;
-    const followedByViewer = world.followingSet.has(id);
-    const visible = !u.isPrivate || followedByViewer || id === VIEWER_ID;
-    const posts = id === VIEWER_ID ? world.media.length : u.posts;
-    return {
-      id: u.id,
-      username: u.username,
-      full_name: u.fullName,
-      biography: u.bio,
-      external_url: u.externalUrl || null,
-      is_private: u.isPrivate,
-      is_verified: u.isVerified,
-      is_business_account: u.isBusiness,
-      profile_pic_url: avatarUrl(u),
-      profile_pic_url_hd: avatarUrl(u),
-      edge_followed_by: { count: followerCount(u) },
-      edge_follow: { count: followingCount(u) },
-      edge_owner_to_timeline_media: {
-        count: posts,
-        edges: visible ? u.postTimes.map((t) => ({ node: { taken_at_timestamp: Math.floor(t / 1000) } })) : [],
-      },
-      followed_by_viewer: followedByViewer,
-      follows_viewer: world.followerSet.has(id),
-      blocked_by_viewer: world.blocked.has(id),
-    };
-  }
+  const visible = (id) => id === VIEWER_ID || !user(id).isPrivate || world.followingSet.has(id);
+
+  // the website's stored queries
+  const QUERIES = {
+    PolarisProfilePageContentQuery({ id }) {
+      const u = user(id);
+      if (!u || u.deactivated || world.blocked.has(id)) return { user: null };
+      return {
+        user: {
+          pk: u.id,
+          id: `1784${u.id}`,
+          username: u.username,
+          full_name: u.fullName,
+          biography: u.bio,
+          external_url: u.externalUrl || '',
+          is_private: u.isPrivate,
+          is_verified: u.isVerified,
+          is_business: u.isBusiness,
+          profile_pic_url: avatarUrl(u),
+          follower_count: followerCount(u),
+          following_count: followingCount(u),
+          media_count: id === VIEWER_ID ? world.media.length : u.posts,
+          friendship_status: friendship(id),
+        },
+      };
+    },
+    PolarisProfilePostsQuery({ username, after }) {
+      const id = username === world.viewer.username ? VIEWER_ID : world.byName.get(username);
+      let all = [];
+      if (id === VIEWER_ID) all = world.media;
+      else if (id && visible(id)) all = user(id).postTimes.map((takenAt, i) => ({ pk: `${id}${i}`, code: `c${id}${i}`, takenAt }));
+      const { slice, next } = page(all, Number(after) || 0, FEED_PAGE);
+      return {
+        xdt_api__v1__feed__user_timeline_graphql_connection: {
+          edges: slice.map((x) => ({ node: { pk: x.pk, id: `${x.pk}_${id}`, code: x.code, taken_at: Math.floor(x.takenAt / 1000) } })),
+          page_info: { has_next_page: !!next, end_cursor: next ?? null },
+        },
+      };
+    },
+    PolarisStoriesV3ReelPageStandaloneQuery({ reel_ids_arr }) {
+      const mine = reel_ids_arr.includes(VIEWER_ID) && world.stories.length;
+      return {
+        xdt_api__v1__feed__reels_media: {
+          reels_media: mine
+            ? [{ id: VIEWER_ID, user: { pk: VIEWER_ID }, items: world.stories.map((s) => ({ pk: s.pk, taken_at: Math.floor(s.takenAt / 1000) })) }]
+            : [],
+        },
+      };
+    },
+  };
 
   function friendship(id) {
     const u = user(id);
@@ -159,11 +182,11 @@ export function createMockServer(options = {}) {
       case 'remove_follower':
         removeFrom(world.followers, world.followerSet, id);
         break;
-      case 'unfollow':
+      case 'destroy':
         removeFrom(world.following, world.followingSet, id);
         world.requested.delete(id);
         break;
-      case 'follow':
+      case 'create':
         if (world.blocked.has(id)) return false;
         if (u.isPrivate) world.requested.add(id);
         else if (!world.followingSet.has(id)) {
@@ -189,7 +212,7 @@ export function createMockServer(options = {}) {
   const ok = (body) => [200, { ...body, status: 'ok' }];
   const fail = (code, message, extra = {}) => [code, { message, status: 'fail', ...extra }];
 
-  function route(method, url, headers) {
+  function route(method, url, headers, raw) {
     const p = url.pathname;
     const q = url.searchParams;
     let m;
@@ -213,15 +236,19 @@ export function createMockServer(options = {}) {
       });
     }
 
-    if (!p.startsWith('/api/v1/')) return fail(404, 'Page not found');
+    if (p === '/') {
+      return [200, '<script>["DTSGInitialData",[],{"token":"mock-dtsg"},1],["LSD",[],{"token":"mock-lsd"},2]</script>'];
+    }
+    if (!p.startsWith('/api/v1/') && p !== '/api/graphql') return [404, GONE_PAGE];
     if (!headers['x-ig-app-id']) return fail(400, 'useragent mismatch');
     if (knobs.loggedOut) return fail(403, 'login_required', { require_login: true });
     if (knobs.checkpoint) {
       return fail(400, 'checkpoint_required', { checkpoint_url: '/challenge/action/mock/', lock: true });
     }
 
-    if (method === 'POST' && (m = p.match(/^\/api\/v1\/web\/friendships\/(\d+)\/(remove_follower|unfollow|follow|block|unblock)\/$/))) {
+    if (method === 'POST' && (m = p.match(/^\/api\/v1\/friendships\/(remove_follower|destroy|create|block|unblock)\/(\d+)\/$/))) {
       if (!headers['x-csrftoken']) return fail(403, 'CSRF token missing or incorrect');
+      if (new URLSearchParams(raw).get('fb_dtsg') !== 'mock-dtsg') return [200, GONE_PAGE];
       actionCalls++;
       if (knobs.rateLimitAfter !== undefined && actionCalls > knobs.rateLimitAfter) {
         return fail(429, 'Please wait a few minutes before you try again.', { require_login: true });
@@ -233,32 +260,27 @@ export function createMockServer(options = {}) {
           feedback_message: 'We restrict certain activity to protect our community.',
         });
       }
-      const [, id, type] = m;
+      const [, type, id] = m;
       if (!user(id)) return fail(404, 'User not found');
       if (!knobs.silent) applyAction(type, id);
       return ok({ friendship_status: friendship(id) });
     }
-    if (method !== 'GET') return fail(405, 'Method not allowed');
+    if (method !== 'GET' && p !== '/api/graphql') return fail(405, 'Method not allowed');
 
     readCalls++;
     if (knobs.readRateLimitAfter !== undefined && readCalls > knobs.readRateLimitAfter) {
       return fail(429, 'Please wait a few minutes before you try again.', { require_login: true });
     }
 
+    if (p === '/api/graphql') {
+      const form = new URLSearchParams(raw);
+      const run = QUERIES[form.get('fb_api_req_friendly_name')];
+      if (form.get('fb_dtsg') !== 'mock-dtsg') return [200, { error: 1357004, errorSummary: 'Sorry, something went wrong' }];
+      if (!run || !form.get('doc_id')) return [200, { data: null, errors: [{ message: 'execution error' }] }];
+      return [200, { data: run(JSON.parse(form.get('variables'))) }];
+    }
     if (p === '/api/v1/accounts/current_user/') {
       return ok({ user: { ...listUser(world.viewer), biography: world.viewer.bio } });
-    }
-    if ((m = p.match(/^\/api\/v1\/users\/(\d+)\/info\/$/))) {
-      const u = user(m[1]);
-      if (!u || u.deactivated) return fail(404, 'User not found');
-      return ok({
-        user: { ...listUser(u), follower_count: followerCount(u), following_count: followingCount(u), media_count: u.posts ?? world.media.length },
-      });
-    }
-    if (p === '/api/v1/users/web_profile_info/') {
-      const data = webProfile(q.get('username') ?? '');
-      if (!data) return [404, { data: { user: null }, status: 'ok' }];
-      return ok({ data: { user: data } });
     }
     if ((m = p.match(/^\/api\/v1\/friendships\/(\d+)\/(followers|following)\/$/))) {
       const [, id, which] = m;
@@ -271,24 +293,6 @@ export function createMockServer(options = {}) {
         big_list: !!next,
         page_size: size,
         has_more: !!next,
-        ...(next ? { next_max_id: next } : {}),
-      });
-    }
-    if ((m = p.match(/^\/api\/v1\/feed\/user\/(\d+)\/$/))) {
-      if (m[1] !== VIEWER_ID) return ok({ items: [], num_results: 0, more_available: false });
-      const { slice, next } = page(world.media, Number(q.get('max_id')) || 0, FEED_PAGE);
-      return ok({
-        items: slice.map((x) => ({
-          pk: x.pk,
-          id: `${x.pk}_${VIEWER_ID}`,
-          code: x.code,
-          taken_at: Math.floor(x.takenAt / 1000),
-          media_type: 1,
-          like_count: x.likers.length,
-          comment_count: x.comments.length,
-        })),
-        num_results: slice.length,
-        more_available: !!next,
         ...(next ? { next_max_id: next } : {}),
       });
     }
@@ -311,23 +315,6 @@ export function createMockServer(options = {}) {
         comment_count: x.comments.length,
         ...(next ? { next_min_id: next, has_more_headload_comments: true } : {}),
       });
-    }
-    if (p === '/api/v1/feed/reels_media/') {
-      const ids = (q.get('reel_ids') ?? '').split(',');
-      const reels = {};
-      if (ids.includes(VIEWER_ID) && world.stories.length) {
-        reels[VIEWER_ID] = {
-          id: VIEWER_ID,
-          user: listUser(world.viewer),
-          items: world.stories.map((s) => ({
-            pk: s.pk,
-            id: `${s.pk}_${VIEWER_ID}`,
-            taken_at: Math.floor(s.takenAt / 1000),
-            viewer_count: s.viewers.length,
-          })),
-        };
-      }
-      return ok({ reels, reels_media: Object.values(reels) });
     }
     if ((m = p.match(/^\/api\/v1\/media\/(\d+)(?:_\d+)?\/list_reel_media_viewer\/$/))) {
       const s = world.stories.find((it) => it.pk === m[1]);
@@ -359,7 +346,7 @@ export function createMockServer(options = {}) {
       if (!user(m[1])) return fail(404, 'User not found');
       return ok(friendship(m[1]));
     }
-    return fail(404, 'Page not found');
+    return [404, GONE_PAGE];
   }
 
   const server = http.createServer((req, res) => {
@@ -370,7 +357,7 @@ export function createMockServer(options = {}) {
       cors['access-control-allow-credentials'] = 'true';
       cors['access-control-allow-methods'] = 'GET, POST, OPTIONS';
       cors['access-control-allow-headers'] =
-        'content-type, x-ig-app-id, x-csrftoken, x-requested-with, x-asbd-id, x-ig-www-claim';
+        'content-type, x-ig-app-id, x-csrftoken, x-requested-with, x-asbd-id, x-ig-www-claim, x-fb-lsd, x-fb-friendly-name';
       cors['access-control-expose-headers'] = 'x-ig-set-www-claim';
       cors['vary'] = 'Origin';
     }
@@ -379,27 +366,27 @@ export function createMockServer(options = {}) {
       res.end();
       return;
     }
-    // drain the body; actions only need the path
-    req.resume();
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
     req.on('end', () => {
       const url = new URL(req.url ?? '/', 'http://mock.local');
       let status;
       let body;
       try {
-        [status, body] = route(req.method ?? 'GET', url, req.headers);
+        [status, body] = route(req.method ?? 'GET', url, req.headers, raw);
       } catch (e) {
         [status, body] = fail(500, String(e?.message ?? e));
       }
       const send = () => {
         res.writeHead(status, {
           ...cors,
-          'content-type': 'application/json; charset=utf-8',
+          'content-type': `${typeof body === 'string' ? 'text/html' : 'application/json'}; charset=utf-8`,
           'cache-control': 'no-store',
           'x-ig-set-www-claim': 'hmac.mock-claim',
           // the client reads the viewer id and csrf token from cookies, like on instagram.com
           'set-cookie': [`ds_user_id=${VIEWER_ID}; Path=/; SameSite=Lax`, 'csrftoken=mockcsrftoken; Path=/; SameSite=Lax'],
         });
-        res.end(JSON.stringify(body));
+        res.end(typeof body === 'string' ? body : JSON.stringify(body));
       };
       if (knobs.latencyMs > 0) setTimeout(send, knobs.latencyMs);
       else send();

@@ -57,10 +57,11 @@ Read this before you use it.
 
 - Automation is against Instagram's terms. Slow pacing lowers the risk of action blocks, verification prompts or account restrictions. It cannot remove it.
 - Start with a dry run, then a few hand-picked removals.
-- It is slow on purpose. For 12K followers: lists about an hour, deep check 2 to 3 days, removing 3 to 5K at 150 to 300 per day about 2 to 4 weeks.
+- It is slow on purpose. For 12K followers: lists about an hour, deep check 3 to 6 days, removing 3 to 5K at 150 to 300 per day about 2 to 4 weeks.
 - The tab must stay open. iPhone pauses background tabs, so run long jobs on a computer and control them from Telegram.
 - Keep your VPN on one server while a run is active.
 - Removed followers cannot be restored. Undo means you follow them.
+- Instagram retires addresses its website no longer uses. When a part of the engagement scan (likes, story viewers, DM threads) can't be read, the scan goes on and tells you what is missing.
 - The date of the last story is not available. Private accounts you do not follow hide their last post date.
 
 ## FAQ

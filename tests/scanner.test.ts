@@ -72,11 +72,16 @@ class FakeIg implements IgApi {
     this.hit('following', cursor);
     return this.page(this.followingList, cursor, 50);
   }
-  async profile(username: string): Promise<ProfileInfo & ListUser> {
+  async profile(id: string): Promise<ProfileInfo & ListUser> {
+    const username = `u${id}`;
     this.hit('profile', username);
     if (this.gone.has(username)) throw new IgError('not_found', 'gone', 404);
     const n = Number(username.slice(1));
-    return { ...user(n), posts: n % 5, followers: n, following: n * 10, bio: '', externalUrl: '', postsVisible: true, lastPostAt: n * 1000 };
+    return { ...user(n), posts: n % 5, followers: n, following: n * 10, bio: '', externalUrl: '', postsVisible: true };
+  }
+  async lastPost(username: string) {
+    this.hit('lastPost', username);
+    return Number(username.slice(1)) * 1000;
   }
   async myMedia(_id: UserId, cursor?: string) {
     this.hit('myMedia', cursor);
@@ -179,7 +184,9 @@ describe('scanner', () => {
     expect(st.phases.profiles.total).toBe(100);
     expect(st.profileQueue).toEqual([]);
     const a30 = await account('30');
-    expect(a30.profile).toMatchObject({ posts: 0, followers: 30, following: 300, lastPostAt: 30_000 });
+    expect(a30.profile).toMatchObject({ posts: 0, followers: 30, following: 300 });
+    expect((await account('31')).profile?.lastPostAt).toBe(31_000);
+    expect(api.calls).not.toContain('lastPost:u30');
     expect(a30.profileCheckedAt).toBeDefined();
     expect((await account('7')).profile).toBeUndefined();
     expect((await account('1')).profileCheckedAt).toBeUndefined();
@@ -380,7 +387,7 @@ describe('scanner', () => {
 
   it('waits for local midnight once the daily profile cap is used up', async () => {
     await saveSettings({ pacing: { ...PACING_PRESETS.safe, scanDelayMs: [0, 0], profileDelaySec: [0, 0], profileDailyCap: 3 } });
-    await upsertAccounts(range(10, 17).map((u) => ({ ...u, followsMe: true })));
+    await upsertAccounts([10, 15, 20, 25, 30, 35, 40].map((n) => user(n)).map((u) => ({ ...u, followsMe: true })));
     const api = new FakeIg();
     const dayOne = clock;
     const capStates: ScanState[] = [];
@@ -393,7 +400,7 @@ describe('scanner', () => {
     expect(capStates[0].phases.profiles).toMatchObject({ status: 'paused', error: 'daily_cap', fetched: 3 });
     expect(capStates[1].resumeAt).toBe(nextLocalMidnight(capStates[0].resumeAt!));
     expect(api.calls.filter((c) => c.startsWith('profile:'))).toHaveLength(7);
-    for (const id of ['10', '13', '16']) expect((await account(id)).profileCheckedAt).toBeDefined();
+    for (const id of ['10', '25', '40']) expect((await account(id)).profileCheckedAt).toBeDefined();
     const rec = await kvGet<{ day: string; count: number }>('scan:profileChecks', { day: '', count: 0 });
     expect(rec.count).toBe(1);
     expect((await getScanState()).phases.profiles.status).toBe('done');
@@ -410,6 +417,41 @@ describe('scanner', () => {
     const api = new FakeIg();
     await new Scanner(api, opts()).start(['profiles']);
     expect(api.calls.filter((c) => c.startsWith('profile:'))).toEqual(['profile:u2', 'profile:u3']);
+  });
+
+  it('goes on without the parts of the engagement scan Instagram has retired', async () => {
+    const api = new FakeIg();
+    const retired = (n: number) => Array.from({ length: n }, () => new IgError('unavailable', 'gone', 404));
+    api.failures = { myMedia: retired(1), storyViewers: retired(1), dmThreads: retired(1) };
+    await new Scanner(api, opts()).start();
+    const st = await getScanState();
+    expect(st.phases.engagement).toMatchObject({ status: 'done', fetched: 0, missed: ['likes and comments', 'story viewers', 'DM threads'] });
+    expect(st.phases.profiles.status).toBe('done');
+    // nobody is called "never engaged" when no post could be read
+    expect(vi.mocked(needsDeepCheck).mock.calls[0][2]).toMatchObject({ engagementScanned: false });
+  });
+
+  it('marks nobody as gone when every profile comes back empty', async () => {
+    const api = new FakeIg();
+    api.gone = new Set(range(1, 121).map((u) => u.username));
+    await new Scanner(api, opts()).start(['followers', 'profiles']);
+    const st = await getScanState();
+    expect(st.phases.profiles).toMatchObject({ status: 'error', fetched: 0 });
+    expect(st.profileQueue).toHaveLength(120);
+    expect(await db.accounts.filter((a) => !!a.profileError || !!a.profileCheckedAt).count()).toBe(0);
+
+    api.gone = new Set();
+    await new Scanner(api, opts()).start(['followers', 'profiles']);
+    expect((await getScanState()).phases.profiles).toMatchObject({ status: 'done', fetched: 120 });
+  });
+
+  it('stops the deep check after a few odd answers in a row', async () => {
+    const api = new FakeIg();
+    api.failures = { profile: Array.from({ length: 3 }, () => new IgError('unavailable', 'gone', 404)) };
+    await new Scanner(api, opts()).start(['followers', 'profiles']);
+    const st = await getScanState();
+    expect(st.phases.profiles).toMatchObject({ status: 'error', error: 'unavailable' });
+    expect(st.profileQueue).toHaveLength(120);
   });
 
   it('resets engagement counters on a new engagement pass', async () => {

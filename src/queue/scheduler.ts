@@ -86,6 +86,7 @@ const PAUSE_REASON: Partial<Record<IgErrorKind, string>> = {
   feedback_required: 'Instagram blocked the action (feedback required)',
   checkpoint: 'Instagram wants a security check',
   login_required: 'Logged out of Instagram',
+  unavailable: 'Instagram does not accept this action from the app any more',
 };
 
 export const SILENT_BLOCK_REASON = 'Instagram is silently ignoring actions';

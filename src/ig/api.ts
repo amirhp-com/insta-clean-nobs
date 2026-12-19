@@ -1,6 +1,7 @@
 import { IgError } from '../types';
 import type { ActionType, FriendshipStatus, IgApi, ListUser, Page, ProfileInfo, UserId } from '../types';
 import { DEFAULT_PIC_MARK, IG_APP_ID, IG_ASBD_ID, paths } from './endpoints';
+import { queryError, queryForm, tokenForm, tokensFromHtml, tokensFromPage, type QueryName, type Tokens } from './web';
 
 export interface IgApiOptions {
   /** origin to call, default '' (same origin, i.e. https://www.instagram.com). Tests and the dev page point it at the mock server. */
@@ -57,9 +58,11 @@ export function mapIgError(res: { status: number; redirected?: boolean; url?: st
   ) {
     return new IgError('login_required', msg || 'Login required', status);
   }
+  // a missing account answers in JSON, a retired address with a web page
+  if (status === 404 && !data) return new IgError('unavailable', 'Instagram no longer offers this', status);
   if (status === 404) return new IgError('not_found', msg || 'Not found', status);
   if (!ok || data?.status === 'fail') return new IgError('unknown', msg || `HTTP ${status}`, status);
-  if (data === null || data === undefined) return new IgError('unknown', 'Response was not JSON', status);
+  if (data === null || data === undefined) return new IgError('unavailable', 'Instagram answered with a web page', status);
   return null;
 }
 
@@ -105,7 +108,7 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
     return h;
   };
 
-  async function call(path: string, form?: Record<string, string>): Promise<Json> {
+  async function call(path: string, form?: Record<string, string>, extra?: Record<string, string>): Promise<Json> {
     const post = !!form;
     const at = (e: IgError): IgError => {
       e.path = path.split('?')[0].replace(/\/\d+(?=\/)/g, '/{id}');
@@ -116,7 +119,7 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
       res = await doFetch(base + path, {
         method: post ? 'POST' : 'GET',
         credentials: 'include',
-        headers: headers(post),
+        headers: { ...headers(post), ...extra },
         body: post ? new URLSearchParams(form).toString() : undefined,
       });
     } catch (e) {
@@ -130,7 +133,7 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
     }
     let data: Json = null;
     try {
-      data = text ? JSON.parse(text) : null;
+      data = text ? JSON.parse(text.replace(/^for \(;;\);/, '')) : null;
     } catch {}
     const claim = res.headers?.get?.('x-ig-set-www-claim');
     if (claim) {
@@ -143,11 +146,83 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
     return data;
   }
 
-  async function webProfile(username: string): Promise<Json> {
-    const data = await call(paths.webProfileInfo(username));
-    const user = data?.data?.user;
-    if (!user) throw new IgError('not_found', `No profile for ${username}`, 404);
+  let tokens: Tokens | null = null;
+
+  /** read the form tokens from a freshly loaded page */
+  async function loadTokens(): Promise<Tokens> {
+    let res: Response;
+    let html = '';
+    try {
+      res = await doFetch(`${base}/`, { credentials: 'include', headers: { accept: 'text/html' } });
+      html = await res.text();
+    } catch (e) {
+      throw new IgError('network', e instanceof Error ? e.message : 'Network error');
+    }
+    const found = tokensFromHtml(html);
+    if (found) return found;
+    throw (res.ok && !res.redirected ? null : mapIgError(res, null, html)) ?? new IgError('unknown', 'No form token on the page', res.status);
+  }
+
+  const getTokens = async (fresh: boolean): Promise<Tokens> =>
+    fresh ? loadTokens() : ((base ? null : tokensFromPage()) ?? tokens ?? loadTokens());
+
+  /** a query of Instagram's own website; tokens expire, so one failure is retried with new ones */
+  async function query(name: QueryName, variables: Record<string, unknown>): Promise<Json> {
+    for (let fresh = false; ; fresh = true) {
+      try {
+        tokens = await getTokens(fresh);
+        const data = await call(paths.graphql(), queryForm(name, variables, tokens), {
+          'x-fb-friendly-name': name,
+          ...(tokens.lsd ? { 'x-fb-lsd': tokens.lsd } : {}),
+        });
+        const err = queryError(data);
+        if (err) throw err;
+        return data;
+      } catch (e) {
+        if (e instanceof IgError) e.path ??= paths.graphql();
+        if (e instanceof IgError && e.path === paths.graphql()) e.path = `${e.path} ${name}`;
+        if (fresh || !(e instanceof IgError) || e.isBlocking) throw e;
+      }
+    }
+  }
+
+  const names = new Map<UserId, string>();
+
+  async function webProfile(id: UserId): Promise<Json> {
+    const data = await query('PolarisProfilePageContentQuery', { enable_integrity_filters: true, id });
+    const user = data.data.user;
+    if (!user) {
+      // only a clean empty answer means the account is gone
+      if (user === null && !data.errors?.length) throw new IgError('not_found', 'No such profile', 404);
+      throw new IgError('unknown', data.errors?.[0]?.message ?? 'The answer had no profile', 200);
+    }
+    if (user.username) names.set(id, String(user.username));
     return user;
+  }
+
+  async function posts(username: string, after?: string): Promise<Page<{ id: string; code: string; takenAt: number }>> {
+    const count = 12;
+    const data = await query('PolarisProfilePostsQuery', {
+      data: {
+        count,
+        include_reel_media_seen_timestamp: true,
+        include_relationship_info: true,
+        latest_besties_reel_media: true,
+        latest_reel_media: true,
+      },
+      username,
+      ...(after ? { after, before: null, first: count, last: null } : {}),
+    });
+    const list = data.data.xdt_api__v1__feed__user_timeline_graphql_connection;
+    if (!Array.isArray(list?.edges)) throw new IgError('unknown', 'The answer had no posts', 200);
+    const items = list.edges
+      .map((e: Json) => ({
+        id: String(e?.node?.pk ?? e?.node?.id ?? '').split('_')[0],
+        code: String(e?.node?.code ?? ''),
+        takenAt: Number(e?.node?.taken_at ?? 0) * 1000,
+      }))
+      .filter((m: { id: string }) => m.id);
+    return { items, next: list.page_info?.has_next_page ? cursor(list.page_info.end_cursor) : undefined };
   }
 
   const listPage = (data: Json): Page<ListUser> => ({ items: users(data?.users), next: cursor(data?.next_max_id) });
@@ -166,7 +241,7 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
       // so a refused profile request must not hold up the whole scan
       let info: Json;
       try {
-        info = (await call(paths.userInfo(id)))?.user;
+        info = await webProfile(id);
       } catch (e) {
         if (e instanceof IgError && (e.kind === 'login_required' || e.kind === 'checkpoint')) throw e;
       }
@@ -187,39 +262,34 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
       return listPage(await call(paths.following(userId, after)));
     },
 
-    async profile(username) {
-      const u = await webProfile(username);
-      const media = u.edge_owner_to_timeline_media ?? {};
-      const postsVisible = !u.is_private || !!u.followed_by_viewer;
-      let lastPostAt: number | undefined;
-      if (postsVisible) {
-        for (const edge of media.edges ?? []) {
-          const t = Number(edge?.node?.taken_at_timestamp);
-          if (t && (!lastPostAt || t * 1000 > lastPostAt)) lastPostAt = t * 1000;
-        }
-      }
+    async profile(userId) {
+      const u = await webProfile(userId);
+      const num = (v: Json): number => {
+        // a missing count must never read as "0 posts"
+        if (typeof v !== 'number') throw new IgError('unknown', 'The profile came without its counts', 200);
+        return v;
+      };
       const info: ProfileInfo & ListUser = {
         ...toListUser(u),
-        posts: Number(media.count ?? 0),
-        followers: Number(u.edge_followed_by?.count ?? 0),
-        following: Number(u.edge_follow?.count ?? 0),
+        posts: num(u.media_count),
+        followers: num(u.follower_count),
+        following: num(u.following_count),
         bio: String(u.biography ?? ''),
         externalUrl: String(u.external_url ?? ''),
-        lastPostAt,
-        postsVisible,
-        isBusiness: !!u.is_business_account,
+        postsVisible: !u.is_private || !!u.friendship_status?.following,
+        isBusiness: !!u.is_business,
       };
       return info;
     },
 
+    async lastPost(username) {
+      const times = (await posts(username)).items.map((m) => m.takenAt).filter(Boolean);
+      return times.length ? Math.max(...times) : undefined;
+    },
+
     async myMedia(userId, after) {
-      const data = await call(paths.userFeed(userId, after));
-      const items = (Array.isArray(data?.items) ? data.items : []).map((m: Json) => ({
-        id: String(m?.pk ?? m?.id ?? ''),
-        code: String(m?.code ?? ''),
-        takenAt: Number(m?.taken_at ?? 0) * 1000,
-      }));
-      return { items, next: data?.more_available === false ? undefined : cursor(data?.next_max_id) };
+      const username = names.get(userId) ?? String((await webProfile(userId)).username);
+      return posts(username, after);
     },
 
     async likers(mediaId) {
@@ -235,8 +305,9 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
     },
 
     async storyViewers(userId) {
-      const data = await call(paths.reelsMedia(userId));
-      const reel = data?.reels?.[userId] ?? (data?.reels_media ?? []).find((r: Json) => idOf(r?.user) === userId || String(r?.id) === userId);
+      const data = await query('PolarisStoriesV3ReelPageStandaloneQuery', { reel_ids_arr: [userId], is_highlight: false });
+      const reels = data.data.xdt_api__v1__feed__reels_media?.reels_media ?? [];
+      const reel = reels.find((r: Json) => idOf(r?.user) === userId || String(r?.id) === userId);
       const seen = new Map<UserId, ListUser>();
       for (const item of reel?.items ?? []) {
         const pk = String(item?.pk ?? '').split('_')[0];
@@ -273,8 +344,24 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
     },
 
     async act(type: ActionType, userId) {
-      const form: Record<string, string> = { container_module: 'profile', user_id: userId };
-      const data = await call(paths.action(type, userId), form);
+      const send = async (fresh: boolean): Promise<Json> => {
+        tokens = await getTokens(fresh);
+        const data = await call(
+          paths.action(type, userId),
+          { container_module: 'profile', nav_chain: 'PolarisProfilePostsTabRoot:profilePage:1:via_cold_start', user_id: userId, ...tokenForm(tokens) },
+          tokens.lsd ? { 'x-fb-lsd': tokens.lsd } : undefined,
+        );
+        if (data?.error) throw new IgError('unavailable', String(data.errorSummary ?? data.error), 200);
+        return data;
+      };
+      let data: Json;
+      try {
+        data = await send(false);
+      } catch (e) {
+        // a web page instead of an answer means nothing was done, usually because the form token was too old
+        if (!(e instanceof IgError) || e.kind !== 'unavailable') throw e;
+        data = await send(true);
+      }
       if (data?.status !== 'ok') throw new IgError('unknown', data?.message || `${type} was not accepted`);
     },
   };

@@ -23,7 +23,7 @@ export default defineConfig({
         downloadURL: `${PAGES}/insta-clean-nobs.user.js`,
         match: ['https://www.instagram.com/*'],
         connect: ['api.telegram.org'],
-        grant: ['GM.xmlHttpRequest', 'GM_xmlhttpRequest'],
+        grant: ['GM.xmlHttpRequest', 'GM_xmlhttpRequest', 'unsafeWindow'],
         'run-at': 'document-idle',
         noframes: true,
         license: 'MIT',

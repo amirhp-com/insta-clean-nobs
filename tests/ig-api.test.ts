@@ -53,7 +53,7 @@ describe('ig api against the mock server', () => {
     };
     const limited = createIgApi({ base, fetch: refuse, cookie: () => COOKIE, storage: memoryStorage() });
     expect(await limited.viewer()).toEqual({ id: '1000', username: '', followers: undefined, following: undefined });
-    expect(calls).toHaveLength(1);
+    expect(calls.length).toBeLessThanOrEqual(2);
     await expect(limited.followers('1000')).rejects.toMatchObject({ kind: 'rate_limit', status: 429, path: expect.stringContaining('/friendships/{id}/followers/') });
   });
 
@@ -93,27 +93,26 @@ describe('ig api against the mock server', () => {
   it('parses a full profile', async () => {
     const w = mock.world;
     const active = [...w.users.values()].find((u) => u.kind === 'active' && !u.isPrivate && u.posts > 0)!;
-    const p = await api.profile(active.username);
+    const p = await api.profile(active.id);
     expect(p.id).toBe(active.id);
     expect(p.posts).toBe(active.posts);
     expect(p.followers).toBe(active.followers);
     expect(p.postsVisible).toBe(true);
-    expect(p.lastPostAt).toBe(Math.floor(Math.max(...active.postTimes) / 1000) * 1000);
+    expect(await api.lastPost(active.username)).toBe(Math.floor(Math.max(...active.postTimes) / 1000) * 1000);
 
     const hidden = [...w.users.values()].find((u) => u.isPrivate && !w.followingSet.has(u.id) && u.posts > 0 && !u.deactivated)!;
-    const h = await api.profile(hidden.username);
+    const h = await api.profile(hidden.id);
     expect(h.postsVisible).toBe(false);
-    expect(h.lastPostAt).toBeUndefined();
 
     const ghost = [...w.users.values()].find((u) => u.kind === 'ghost' && u.defaultPic)!;
-    const g = await api.profile(ghost.username);
+    const g = await api.profile(ghost.id);
     expect(g.defaultPic).toBe(true);
   });
 
   it('maps a deactivated profile to not_found', async () => {
     const gone = [...mock.world.users.values()].find((u) => u.deactivated)!;
-    expect(await kindOf(api.profile(gone.username))).toBe('not_found');
-    expect(await kindOf(api.profile('no.such.user.here'))).toBe('not_found');
+    expect(await kindOf(api.profile(gone.id))).toBe('not_found');
+    expect(await kindOf(api.profile('999999999'))).toBe('not_found');
   });
 
   it('pages my media and reads likers and comments', async () => {
@@ -214,11 +213,12 @@ describe('ig api against the mock server', () => {
 });
 
 describe('ig api request shape', () => {
-  const capture = (respond: () => Response) => {
+  const PAGE = '["DTSGInitialData",[],{"token":"T1"},1],["LSD",[],{"token":"L1"},2]';
+  const capture = (respond: (url: string) => Response) => {
     const calls: { url: string; init: RequestInit }[] = [];
     const f = (async (url: string, init: RequestInit) => {
       calls.push({ url, init });
-      return respond();
+      return respond(url);
     }) as unknown as typeof fetch;
     return { calls, f };
   };
@@ -226,13 +226,13 @@ describe('ig api request shape', () => {
   it('sends the Instagram headers and stores the www-claim', async () => {
     const storage = memoryStorage();
     const { calls, f } = capture(
-      () => new Response(JSON.stringify({ status: 'ok', users: [] }), { headers: { 'x-ig-set-www-claim': 'hmac.AR3' } }),
+      (url) => new Response(url === 'https://ig.test/' ? PAGE : '{"status":"ok","users":[]}', { headers: { 'x-ig-set-www-claim': 'hmac.AR3' } }),
     );
     const a = createIgApi({ base: 'https://ig.test', fetch: f, cookie: () => COOKIE, storage });
     await a.followers('42', 'CUR');
     await a.act('unfollow', '42');
 
-    const [get, post] = calls;
+    const [get, , post] = calls;
     expect(get.url).toBe('https://ig.test/api/v1/friendships/42/followers/?count=50&max_id=CUR&search_surface=follow_list_page');
     expect(get.init.credentials).toBe('include');
     expect(get.init.headers).toMatchObject({
@@ -242,19 +242,61 @@ describe('ig api request shape', () => {
       'x-asbd-id': '359341',
       'x-ig-www-claim': '0',
     });
-    expect(post.url).toBe('https://ig.test/api/v1/web/friendships/42/unfollow/');
+    expect(post.url).toBe('https://ig.test/api/v1/friendships/destroy/42/');
     expect(post.init.method).toBe('POST');
     expect(post.init.headers).toMatchObject({ 'content-type': 'application/x-www-form-urlencoded', 'x-ig-www-claim': 'hmac.AR3' });
     expect(String(post.init.body)).toContain('user_id=42');
+    expect(String(post.init.body)).toContain('fb_dtsg=T1');
     expect(storage.m.get('www-claim-v2')).toBe('hmac.AR3');
   });
 
-  it('leaves the cursor out of the first page', async () => {
-    const { calls, f } = capture(() => new Response('{"status":"ok","items":[],"more_available":false}'));
-    const a = createIgApi({ fetch: f, cookie: () => '' });
-    const page = await a.myMedia('7');
-    expect(calls[0].url).toBe('/api/v1/feed/user/7/?count=12');
-    expect(page.next).toBeUndefined();
+  it('asks for posts like the website does', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const a = createIgApi({
+      base: 'https://ig.test',
+      cookie: () => COOKIE,
+      fetch: (async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        if (url.endsWith('/')) return new Response(PAGE);
+        return new Response(
+          'for (;;);{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[{"node":{"pk":"5","code":"x","taken_at":7}}],"page_info":{"has_next_page":false,"end_cursor":"z"}}}}',
+        );
+      }) as unknown as typeof fetch,
+    });
+    expect(await a.lastPost('someone')).toBe(7000);
+    const form = new URLSearchParams(String(calls[1].init.body));
+    expect(calls[1].url).toBe('https://ig.test/api/graphql');
+    expect(calls[1].init.headers).toMatchObject({ 'x-fb-lsd': 'L1', 'x-csrftoken': 'tok123' });
+    expect(form.get('fb_dtsg')).toBe('T1');
+    expect(JSON.parse(form.get('variables')!)).toMatchObject({ username: 'someone', data: { count: 12 } });
+    expect(JSON.parse(form.get('variables')!)).not.toHaveProperty('after');
+  });
+
+  const askProfile = (...answers: unknown[]) => {
+    const urls: string[] = [];
+    const a = createIgApi({
+      base: 'https://ig.test',
+      cookie: () => COOKIE,
+      fetch: (async (url: string) => {
+        urls.push(url);
+        return url.endsWith('/') ? new Response(PAGE) : new Response(JSON.stringify(answers.length > 1 ? answers.shift() : answers[0]));
+      }) as unknown as typeof fetch,
+    });
+    return { urls, result: a.profile('7') };
+  };
+  const full = { pk: '7', username: 'u', media_count: 0, follower_count: 1, following_count: 2 };
+
+  it('loads new form tokens once when the old ones have expired', async () => {
+    const { urls, result } = askProfile({ error: 1357004, errorSummary: 'Sorry' }, { data: { user: full } });
+    expect((await result).posts).toBe(0);
+    expect(urls.filter((u) => u.endsWith('/'))).toHaveLength(2);
+  });
+
+  it('calls a profile gone only on a clean empty answer', async () => {
+    expect(await kindOf(askProfile({ data: { user: null } }).result)).toBe('not_found');
+    expect(await kindOf(askProfile({ data: { user: null }, errors: [{ message: 'execution error' }] }).result)).toBe('unknown');
+    expect(await kindOf(askProfile({ data: { user: { ...full, media_count: undefined } } }).result)).toBe('unknown');
+    expect(await kindOf(askProfile({ errors: [{ message: 'Rate limit exceeded' }] }).result)).toBe('rate_limit');
   });
 
   const json = (status: number, body: unknown) => () => new Response(JSON.stringify(body), { status });
@@ -272,9 +314,10 @@ describe('ig api request shape', () => {
     ['login_required 403', json(403, { message: 'login_required', status: 'fail' }), 'login_required'],
     ['require_login 401', json(401, { message: 'Unauthorized', require_login: true }), 'login_required'],
     ['404', json(404, { message: 'Not found', status: 'fail' }), 'not_found'],
+    ['404 web page', () => new Response('<html>Page Not Found</html>', { status: 404 }), 'unavailable'],
     ['500', () => new Response('oops', { status: 500 }), 'unknown'],
     ['status fail on 200', json(200, { status: 'fail', message: 'odd' }), 'unknown'],
-    ['html on 200', () => new Response('<html></html>', { status: 200 }), 'unknown'],
+    ['html on 200', () => new Response('<html></html>', { status: 200 }), 'unavailable'],
   ] as const)('maps %s', async (_name, respond, kind) => {
     expect(await run(respond)).toBe(kind);
   });
@@ -302,12 +345,21 @@ describe('ig api request shape', () => {
     expect(await kindOf(a.friendship('1'))).toBe('network');
   });
 
-  it('maps a null profile user to not_found', async () => {
-    expect(await run(json(200, { data: { user: null }, status: 'ok' }), (a) => a.profile('ghost'))).toBe('not_found');
+  it('treats an action without status ok as a failure', async () => {
+    const { f } = capture((url) => new Response(url === 'https://ig.test/' ? PAGE : '{"status":"pending"}'));
+    const a = createIgApi({ base: 'https://ig.test', fetch: f, cookie: () => COOKIE });
+    await expect(a.act('follow', '1')).rejects.toMatchObject({ kind: 'unknown', message: 'follow was not accepted' });
   });
 
-  it('treats an action without status ok as a failure', async () => {
-    expect(await run(json(200, { status: 'pending' }), (a) => a.act('follow', '1'))).toBe('unknown');
+  it('repeats an action once with a new token when Instagram answers with a web page', async () => {
+    let posts = 0;
+    const { calls, f } = capture((url) => new Response(url === 'https://ig.test/' ? PAGE : ++posts === 1 ? '<html></html>' : '{"status":"ok"}'));
+    await createIgApi({ base: 'https://ig.test', fetch: f, cookie: () => COOKIE }).act('remove_follower', '1');
+    expect(calls).toHaveLength(4);
+
+    const never = capture((url) => new Response(url === 'https://ig.test/' ? PAGE : '<html></html>'));
+    expect(await kindOf(createIgApi({ base: 'https://ig.test', fetch: never.f, cookie: () => COOKIE }).act('remove_follower', '1'))).toBe('unavailable');
+    expect(never.calls).toHaveLength(4);
   });
 
   it('only blocking kinds stop work', () => {

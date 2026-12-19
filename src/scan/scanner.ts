@@ -18,6 +18,10 @@ const LIST_PAGE_SIZE = 50;
 const DM_PAGE_CAP = 25;
 const COMMENT_PAGE_CAP = 10;
 const LIST_RETRIES = 3;
+/** this many odd answers in a row means Instagram changed something, not that these accounts are odd */
+const MAX_ODD = 3;
+/** same for "no such profile": followers are rarely gone one after another */
+const MAX_GONE = 8;
 /** a list pass that returns less than this share of the expected count is not trusted for gone-detection */
 const GONE_MIN_RATIO = 0.8;
 const KV_HITS = 'scan:blockHits';
@@ -40,6 +44,9 @@ interface EngagementCursor {
   post: number;
   dmCursor?: string;
   dmPages: number;
+  /** posts whose likes could be read */
+  read?: number;
+  missed?: string[];
 }
 
 interface Hit {
@@ -179,7 +186,8 @@ export class Scanner {
     const prof = state.phases.profiles;
     if (prof.status !== 'done') {
       const left = prof.total === undefined ? 0 : state.profileQueue.length;
-      const perProfile = ((pacing.profileDelaySec[0] + pacing.profileDelaySec[1]) / 2) * 1000 + 500;
+      // most profiles take a second request for the last post
+      const perProfile = ((pacing.profileDelaySec[0] + pacing.profileDelaySec[1]) / 2) * 1000 + 500 + perRequest;
       let profMs = left * perProfile;
       const todayLeft = Math.max(0, pacing.profileDailyCap - (opts.profilesCheckedToday ?? 0));
       if (left > todayLeft && pacing.profileDailyCap > 0) {
@@ -324,7 +332,7 @@ export class Scanner {
   }
 
   private async ensureViewer(signal: AbortSignal): Promise<void> {
-    if (!this.refreshViewer && this.st.viewer) return;
+    if (!this.refreshViewer && this.st.viewer?.username) return;
     await this.pace(signal);
     const v = await this.api.viewer();
     this.guard(signal);
@@ -421,11 +429,22 @@ export class Scanner {
       await this.saveCursor(c);
     }
     const want = (await getSettings()).scoring.engagementPosts;
+    const miss = (what: string) => {
+      c.missed = [...new Set([...(c.missed ?? []), what])];
+    };
 
     if (c.step === 'media') {
       while (c.media.length < want) {
         await this.pace(signal);
-        const page = await this.api.myMedia(viewerId, c.mediaCursor);
+        let page;
+        try {
+          page = await this.api.myMedia(viewerId, c.mediaCursor);
+        } catch (e) {
+          if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
+          console.warn('[icn] could not read my posts', e);
+          if (!c.media.length) miss('likes and comments');
+          break;
+        }
         this.guard(signal);
         await this.ok();
         c.media.push(...page.items.map((m) => ({ id: m.id, takenAt: m.takenAt })));
@@ -440,6 +459,7 @@ export class Scanner {
     }
 
     if (c.step === 'posts') {
+      let odd = 0;
       while (c.post < c.media.length) {
         const m = c.media[c.post];
         const hits = new Map<UserId, Hit>();
@@ -449,6 +469,8 @@ export class Scanner {
           for (const u of await this.api.likers(m.id)) touch(hits, u.id, m.takenAt).likes++;
           this.guard(signal);
           await this.ok();
+          c.read = (c.read ?? 0) + 1;
+          odd = -1;
           let next: string | undefined;
           let pages = 0;
           do {
@@ -466,7 +488,11 @@ export class Scanner {
         c.post++;
         ps.fetched = c.post;
         await this.saveCursor(c);
+        if (++odd >= MAX_ODD) break;
       }
+      // "never engaged" counts only the posts that were really read
+      ps.fetched = c.read ?? 0;
+      if (c.media.length && !c.read) miss('likes and comments');
       c.step = 'stories';
       await this.saveCursor(c);
     }
@@ -481,6 +507,7 @@ export class Scanner {
         await this.ok();
       } catch (e) {
         if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
+        miss('story viewers');
       }
       await this.applyHits(hits, viewerId);
       c.step = 'dms';
@@ -495,6 +522,7 @@ export class Scanner {
           page = await this.api.dmThreads(c.dmCursor);
         } catch (e) {
           if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
+          miss('DM threads');
           break;
         }
         this.guard(signal);
@@ -508,6 +536,7 @@ export class Scanner {
         if (!page.next) break;
       }
     }
+    ps.missed = c.missed?.length ? c.missed : undefined;
   }
 
   private async applyHits(hits: Map<UserId, Hit>, viewerId: UserId): Promise<void> {
@@ -542,7 +571,7 @@ export class Scanner {
       const settings = await getSettings();
       const t = this.now();
       const eng = this.st.phases.engagement;
-      const ctx: ScoreContext = { now: t, engagementScanned: eng.status === 'done', postsChecked: eng.status === 'done' ? eng.fetched : 0 };
+      const ctx: ScoreContext = { now: t, engagementScanned: eng.status === 'done' && eng.fetched > 0, postsChecked: eng.status === 'done' ? eng.fetched : 0 };
       const all = await db.accounts.toArray();
       all.sort((a, b) => (a.followerIndex ?? Infinity) - (b.followerIndex ?? Infinity));
       this.st.profileQueue = all
@@ -555,6 +584,8 @@ export class Scanner {
     }
 
     let first = true;
+    // ids since the last profile that could be read
+    let streak: { id: UserId; error: IgError }[] = [];
     while (this.st.profileQueue.length) {
       await this.waitForProfileBudget(signal);
       const settings = await getSettings();
@@ -569,9 +600,20 @@ export class Scanner {
         const t = this.now();
         let patch: (Partial<Account> & { id: string }) | null = null;
         try {
-          const info = await this.api.profile(acc.username);
+          const info = await this.api.profile(acc.id);
           this.guard(signal);
           await this.ok();
+          streak = [];
+          if (info.postsVisible && info.posts > 0 && info.id === acc.id) {
+            await this.pace(signal);
+            await this.countProfileCheck();
+            try {
+              info.lastPostAt = await this.api.lastPost(info.username);
+            } catch (e) {
+              if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
+            }
+            this.guard(signal);
+          }
           if (info.id && info.id !== acc.id) {
             // the username now belongs to someone else
             patch = { id, profileError: 'username_changed', profileCheckedAt: t };
@@ -584,7 +626,8 @@ export class Scanner {
               isPrivate,
               isVerified,
               picUrl: picUrl || acc.picUrl,
-              defaultPic,
+              // the profile answer does not always carry the flag, the list does
+              defaultPic: defaultPic || acc.defaultPic,
               profile,
               profileCheckedAt: t,
               profileError: undefined,
@@ -592,6 +635,15 @@ export class Scanner {
           }
         } catch (e) {
           if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
+          streak.push({ id, error: e });
+          if (streak.length >= MAX_GONE || streak.filter((x) => x.error.kind !== 'not_found').length >= MAX_ODD) {
+            // don't trust any of these answers: take the marks back and ask for them again next time
+            const before = streak.slice(0, -1).map((x) => x.id);
+            await upsertAccounts(before.map((b) => ({ id: b, profileError: undefined, profileCheckedAt: undefined })));
+            this.st.profileQueue.unshift(...before);
+            ps.fetched = Math.max(0, ps.fetched - before.length);
+            throw e.kind === 'not_found' ? Object.assign(new IgError('unknown', 'Too many empty profiles in a row', e.status), { path: e.path }) : e;
+          }
           if (e.kind === 'not_found') patch = { id, profileError: 'not_found', profileCheckedAt: t };
         }
         if (patch) await upsertAccounts([patch]);
@@ -618,7 +670,7 @@ export class Scanner {
       bus.emit('alert', {
         level: 'warn',
         title: 'Daily profile limit reached',
-        body: `${used} profiles checked today. The scan continues after midnight.`,
+        body: `${used} profile requests today. The scan continues after midnight.`,
       });
       await this.waitResumeAt(signal);
       ps.status = 'running';

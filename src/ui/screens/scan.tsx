@@ -65,6 +65,11 @@ function Step({ i, id, title, desc }: { i: number; id: ScanPhase; title: string;
             {fmtCount(gap)} fewer than your profile shows. Instagram’s count includes deactivated and restricted accounts, so the list is usually a little shorter.
           </p>
         )}
+        {p.missed?.length ? (
+          <p class="step__note">
+            Instagram did not let the app read: {p.missed.join(', ')}. People you only know that way are not protected, so check the list before removing anyone.
+          </p>
+        ) : null}
         {p.error && <p class="step__note step__note--danger">{ERROR_TEXT[p.error] ?? p.error}</p>}
         {p.error && p.errorDetail && <p class="step__note">{p.errorDetail}</p>}
       </div>
@@ -79,6 +84,9 @@ const ERROR_TEXT: Record<string, string> = {
   login_required: 'You are logged out of Instagram.',
   checkpoint: 'Instagram wants a security check.',
   daily_cap: 'Daily limit reached.',
+  not_found: 'Instagram did not find what the app asked for.',
+  unavailable: 'Instagram no longer offers this request. Check for an app update.',
+  unknown: 'Instagram gave an answer the app does not understand.',
 };
 
 function Waiting({ live }: { live: boolean }) {
@@ -123,7 +131,7 @@ export function ScanScreen() {
   const live = nowTick.value > 0 && scannerLive();
   const running = live || scanRunning.value;
   const cooling = !!st.resumeAt && st.resumeAt > nowTick.value && !st.phases.profiles.error?.includes('daily_cap');
-  const paused = Object.values(st.phases).some((p) => p.status === 'paused');
+  const paused = Object.values(st.phases).some((p) => p.status === 'paused' || p.status === 'error');
   const started = Object.values(st.phases).some((p) => p.status !== 'idle');
   const s = () => svc().scanner;
 

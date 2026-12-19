@@ -261,6 +261,18 @@ describe('Scheduler', () => {
     expect((await kvGet<WorkerState>('scheduler', {} as WorkerState)).rateHits).toBe(0);
   });
 
+  it('pauses instead of failing everyone when Instagram stops taking the action', async () => {
+    const clock = fakeClock();
+    const { api, calls } = fakeApi(clock, () => {
+      throw new IgError('unavailable', 'Instagram answered with a web page', 200);
+    });
+    const s = make(api, clock);
+    const run = await s.createRun('remove_follower', targets('a', 'b', 'c'));
+    await runToIdle(s);
+    expect(await db.runs.get(run.id)).toMatchObject({ status: 'paused', failed: 0 });
+    expect(calls).toHaveLength(1);
+  });
+
   it('pauses on a checkpoint and waits for the user', async () => {
     let blocked = true;
     const clock = fakeClock();
