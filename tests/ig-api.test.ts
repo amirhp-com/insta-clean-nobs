@@ -40,9 +40,21 @@ const kindOf = async (p: Promise<unknown>): Promise<IgErrorKind | 'resolved'> =>
 };
 
 describe('ig api against the mock server', () => {
-  it('reads the viewer from the cookie and counts from web_profile_info', async () => {
+  it('reads the viewer from the cookie and counts from the user info', async () => {
     const v = await api.viewer();
     expect(v).toEqual({ id: '1000', username: 'demo.account', followers: 12000, following: mock.world.following.length });
+  });
+
+  it('still knows who I am when the profile request is refused', async () => {
+    const calls: string[] = [];
+    const refuse: typeof fetch = async (input) => {
+      calls.push(String(input));
+      return new Response(JSON.stringify({ message: 'Please wait a few minutes before you try again.', status: 'fail' }), { status: 429 });
+    };
+    const limited = createIgApi({ base, fetch: refuse, cookie: () => COOKIE, storage: memoryStorage() });
+    expect(await limited.viewer()).toEqual({ id: '1000', username: '', followers: undefined, following: undefined });
+    expect(calls).toHaveLength(1);
+    await expect(limited.followers('1000')).rejects.toMatchObject({ kind: 'rate_limit', status: 429, path: expect.stringContaining('/friendships/{id}/followers/') });
   });
 
   it('finds the viewer without a ds_user_id cookie', async () => {

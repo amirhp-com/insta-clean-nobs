@@ -70,6 +70,10 @@ export const backoffMs = (kind: IgError['kind'], hits: number): number => {
   return Math.min(15 * MIN * 2 ** (n - 1), 6 * HOUR);
 };
 
+/** "429 from /api/v1/users/{id}/info/: Please wait a few minutes" */
+const describe = (e: unknown): string | undefined =>
+  e instanceof IgError ? `${e.status ?? 'No answer'}${e.path ? ` from ${e.path}` : ''}: ${e.message}` : undefined;
+
 const order = (phases: ScanPhase[]): ScanPhase[] => SCAN_PHASES.filter((p) => phases.includes(p));
 
 /**
@@ -90,6 +94,8 @@ export class Scanner {
   private requests = 0;
   private hits = 0;
   private refreshViewer = false;
+  /** aborts only the current cooldown wait */
+  private waitCtrl: AbortController | null = null;
 
   constructor(api: IgApi, opts: ScannerOptions = {}) {
     this.api = api;
@@ -119,10 +125,26 @@ export class Scanner {
   }
 
   resume(): void {
-    if (!this.loop && this.lastPhases) void this.start(this.lastPhases);
+    if (this.loop) return;
+    // after a reload the phases are only known from the saved state
+    void getScanState()
+      .then((st) => this.start(this.lastPhases ?? st.wanted ?? SCAN_PHASES))
+      .catch((e) => console.error('[icn] resume failed', e));
   }
 
-  /** like pause, but resume() won't pick it up again; start() still continues from the saved cursors */
+  /** skip what is left of a cooldown and ask Instagram again now */
+  async retryNow(): Promise<void> {
+    if (this.loop) {
+      this.waitCtrl?.abort();
+      return;
+    }
+    const st = await getScanState();
+    st.resumeAt = undefined;
+    await saveScanState(st);
+    void this.start(this.lastPhases ?? st.wanted ?? SCAN_PHASES);
+  }
+
+  /** like pause; the saved cursors stay, so a later start or resume continues from them */
   stop(): void {
     this.lastPhases = null;
     this.ctrl?.abort();
@@ -182,6 +204,7 @@ export class Scanner {
       for (const p of phases) this.st.phases[p] = { phase: p, status: 'idle', fetched: 0 };
       if (phases.includes('profiles')) this.st.profileQueue = [];
     }
+    this.st.wanted = phases;
     this.refreshViewer = !inProgress || !this.st.viewer;
     let current: ScanPhase | undefined;
     try {
@@ -208,6 +231,7 @@ export class Scanner {
       if (ps) {
         ps.status = 'error';
         ps.error = e instanceof IgError ? e.kind : String((e as Error)?.message ?? e);
+        ps.errorDetail = describe(e);
       }
       await this.persist();
       if (e instanceof IgError && (e.kind === 'checkpoint' || e.kind === 'login_required')) {
@@ -236,6 +260,7 @@ export class Scanner {
       try {
         ps.status = 'running';
         ps.error = undefined;
+        ps.errorDetail = undefined;
         ps.startedAt ??= this.now();
         await this.persist();
         await this.ensureViewer(signal);
@@ -262,6 +287,7 @@ export class Scanner {
     const ps = this.st.phases[p];
     ps.status = 'paused';
     ps.error = e.kind;
+    ps.errorDetail = describe(e);
     this.st.resumeAt = this.now() + wait;
     await this.persist();
     const mins = Math.round(wait / MIN);
@@ -277,7 +303,21 @@ export class Scanner {
     const until = this.st.resumeAt;
     if (!until) return;
     const left = until - this.now();
-    if (left > 0) await this.sleepFn(left, signal);
+    if (left > 0) {
+      const wait = new AbortController();
+      const stop = () => wait.abort();
+      signal.addEventListener('abort', stop, { once: true });
+      this.waitCtrl = wait;
+      try {
+        await this.sleepFn(left, wait.signal);
+      } catch (e) {
+        // retryNow() only ends the wait, pause and stop end the scan
+        if (signal.aborted || !wait.signal.aborted) throw e;
+      } finally {
+        signal.removeEventListener('abort', stop);
+        this.waitCtrl = null;
+      }
+    }
     this.guard(signal);
     this.st.resumeAt = undefined;
     await this.persist();
@@ -346,11 +386,14 @@ export class Scanner {
   /** after a complete pass: whoever was in the list before but not in this pass has left it */
   private async markGone(p: ListPhase): Promise<void> {
     const ps = this.st.phases[p];
-    if (ps.total && ps.fetched < ps.total * GONE_MIN_RATIO) {
+    // without a count from the profile, compare with the size of the list we already knew
+    const known = await db.accounts.filter((a) => a[p === 'followers' ? 'followsMe' : 'iFollow'] === true).count();
+    const total = ps.total ?? known;
+    if (total && ps.fetched < total * GONE_MIN_RATIO) {
       bus.emit('alert', {
         level: 'warn',
         title: 'List looked incomplete',
-        body: `Instagram returned ${ps.fetched} of ${ps.total} ${p}. Nobody was marked as gone this time.`,
+        body: `Instagram returned ${ps.fetched} of ${total} ${p}. Nobody was marked as gone this time.`,
       });
       return;
     }

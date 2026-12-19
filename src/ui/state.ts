@@ -21,6 +21,8 @@ export const svc = (): Services => {
   if (!services) throw new Error('services not ready');
   return services;
 };
+/** the scan loop is alive, also while it waits out a cooldown; false until the services are up */
+export const scannerLive = (): boolean => services?.scanner.running ?? false;
 
 export type Route = 'welcome' | 'review' | 'scan' | 'queue' | 'history' | 'settings';
 

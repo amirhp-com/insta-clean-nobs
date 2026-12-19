@@ -318,6 +318,42 @@ describe('scanner', () => {
     expect(api.calls).toEqual(['followers:50', 'followers:100']);
   });
 
+  it('can skip a cooldown, in the same tab', async () => {
+    const api = new FakeIg();
+    api.failures.followers = [ig('rate_limit')];
+    blockAt = MIN;
+    const s = new Scanner(api, opts());
+    const run = s.start(['followers']);
+    await vi.waitFor(() => expect(alerts).toHaveLength(1));
+    expect((await getScanState()).phases.followers.errorDetail).toContain('rate_limit');
+    s.resume();
+    expect(s.running).toBe(true);
+    await vi.waitFor(() => expect(sleeps.some((ms) => ms >= MIN)).toBe(true));
+    await s.retryNow();
+    await run;
+    expect((await getScanState()).phases.followers).toMatchObject({ status: 'done', fetched: 120 });
+  });
+
+  it('resumes or retries after a reload, with a new scanner', async () => {
+    for (const how of ['resume', 'retryNow'] as const) {
+      const api = new FakeIg();
+      api.failures.followers = [ig('rate_limit')];
+      blockAt = MIN;
+      alerts = [];
+      const before = new Scanner(api, opts());
+      const run = before.start(['followers']);
+      await vi.waitFor(() => expect(alerts).toHaveLength(1));
+      before.pause();
+      await run;
+
+      blockAt = how === 'resume' ? Infinity : MIN;
+      api.calls = [];
+      new Scanner(api, opts())[how]();
+      await vi.waitFor(async () => expect((await getScanState()).phases.followers.status).toBe('done'));
+      expect(api.calls.some((c) => c.startsWith('following'))).toBe(false);
+    }
+  });
+
   it('stops for a checkpoint and resumes from the cursor afterwards', async () => {
     const api = new FakeIg();
     api.failures.followers = [undefined as never, ig('checkpoint')];

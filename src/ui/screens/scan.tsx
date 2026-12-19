@@ -3,7 +3,7 @@ import { fmtCount, fmtDate, fmtDuration } from '../../util';
 import { Bar, Card, Countdown } from '../components';
 import { Icon } from '../icons';
 import { fmtClock } from '../model';
-import { accounts, attempt, nowTick, route, scan, scanRunning, svc } from '../state';
+import { accounts, attempt, nowTick, route, scan, scannerLive, scanRunning, svc } from '../state';
 import { KeepOpenBanner } from './shared';
 
 const PHASES: { id: ScanPhase; title: string; desc: string }[] = [
@@ -65,13 +65,23 @@ function Step({ i, id, title, desc }: { i: number; id: ScanPhase; title: string;
             {fmtCount(gap)} fewer than your profile shows. Instagram’s count includes deactivated and restricted accounts, so the list is usually a little shorter.
           </p>
         )}
-        {p.error && <p class="step__note step__note--danger">{p.error}</p>}
+        {p.error && <p class="step__note step__note--danger">{ERROR_TEXT[p.error] ?? p.error}</p>}
+        {p.error && p.errorDetail && <p class="step__note">{p.errorDetail}</p>}
       </div>
     </li>
   );
 }
 
-function Waiting() {
+const ERROR_TEXT: Record<string, string> = {
+  rate_limit: 'Instagram answered “wait a few minutes”.',
+  feedback_required: 'Instagram blocked this request for now.',
+  network: 'Could not reach Instagram.',
+  login_required: 'You are logged out of Instagram.',
+  checkpoint: 'Instagram wants a security check.',
+  daily_cap: 'Daily limit reached.',
+};
+
+function Waiting({ live }: { live: boolean }) {
   const until = scan.value.resumeAt;
   if (!until || until <= nowTick.value) return null;
   const d = new Date(until);
@@ -88,7 +98,17 @@ function Waiting() {
             </>
           ) : (
             <>
-              Instagram asked for a slower pace. Continuing in <Countdown until={until} />.
+              Instagram refused the last request.{' '}
+              {live ? (
+                <>
+                  The scan tries again on its own in <Countdown until={until} />.
+                </>
+              ) : (
+                <>
+                  The scan is not running. Press Resume and it continues in <Countdown until={until} />.
+                </>
+              )}{' '}
+              Waiting is safer, but you can try now.
             </>
           )}
         </p>
@@ -99,7 +119,10 @@ function Waiting() {
 
 export function ScanScreen() {
   const st = scan.value;
-  const running = scanRunning.value;
+  // during a cooldown the phase says "paused" while the scan itself is still alive
+  const live = nowTick.value > 0 && scannerLive();
+  const running = live || scanRunning.value;
+  const cooling = !!st.resumeAt && st.resumeAt > nowTick.value && !st.phases.profiles.error?.includes('daily_cap');
   const paused = Object.values(st.phases).some((p) => p.status === 'paused');
   const started = Object.values(st.phases).some((p) => p.status !== 'idle');
   const s = () => svc().scanner;
@@ -112,7 +135,7 @@ export function ScanScreen() {
         <header class="page-head">
           <h1 class="page-title">Scan</h1>
           <p class="page-sub">
-            {st.viewer ? (
+            {st.viewer?.username ? (
               <>
                 <strong>@{st.viewer.username}</strong>
                 {st.viewer.followers != null && <> · {fmtCount(st.viewer.followers)} followers</>}
@@ -126,7 +149,7 @@ export function ScanScreen() {
         </header>
 
         {running && <KeepOpenBanner what="scan" />}
-        <Waiting />
+        <Waiting live={live} />
 
         <Card>
           <ol class="steps">
@@ -135,9 +158,14 @@ export function ScanScreen() {
             ))}
           </ol>
           <div class="btn-row">
+            {cooling && (
+              <button type="button" class="btn btn--primary" onClick={() => void attempt('Scan stopped', () => s().retryNow())}>
+                <Icon name="play" size={18} /> Try now
+              </button>
+            )}
             {running ? (
               <>
-                <button type="button" class="btn btn--primary" onClick={() => s().pause()}>
+                <button type="button" class={cooling ? 'btn' : 'btn btn--primary'} onClick={() => s().pause()}>
                   <Icon name="pause" size={18} /> Pause
                 </button>
                 <button type="button" class="btn" onClick={() => s().stop()}>
@@ -146,11 +174,8 @@ export function ScanScreen() {
               </>
             ) : paused ? (
               <>
-                <button type="button" class="btn btn--primary" onClick={() => s().resume()}>
+                <button type="button" class={cooling ? 'btn' : 'btn btn--primary'} onClick={() => s().resume()}>
                   <Icon name="play" size={18} /> Resume
-                </button>
-                <button type="button" class="btn" onClick={() => s().stop()}>
-                  <Icon name="stop" size={18} /> Stop
                 </button>
               </>
             ) : (

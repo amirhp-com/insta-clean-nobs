@@ -107,6 +107,10 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
 
   async function call(path: string, form?: Record<string, string>): Promise<Json> {
     const post = !!form;
+    const at = (e: IgError): IgError => {
+      e.path = path.split('?')[0].replace(/\/\d+(?=\/)/g, '/{id}');
+      return e;
+    };
     let res: Response;
     try {
       res = await doFetch(base + path, {
@@ -116,13 +120,13 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
         body: post ? new URLSearchParams(form).toString() : undefined,
       });
     } catch (e) {
-      throw new IgError('network', e instanceof Error ? e.message : 'Network error');
+      throw at(new IgError('network', e instanceof Error ? e.message : 'Network error'));
     }
     let text = '';
     try {
       text = await res.text();
     } catch {
-      throw new IgError('network', 'Connection dropped while reading the response', res.status);
+      throw at(new IgError('network', 'Connection dropped while reading the response', res.status));
     }
     let data: Json = null;
     try {
@@ -135,7 +139,7 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
       } catch {}
     }
     const err = mapIgError(res, data, text);
-    if (err) throw err;
+    if (err) throw at(err);
     return data;
   }
 
@@ -158,17 +162,20 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
         username = me?.user?.username;
         if (!id) throw new IgError('login_required', 'Not logged in');
       }
-      if (!username) {
-        const info = await call(paths.userInfo(id));
-        username = info?.user?.username;
+      // only the id is needed to read the lists; the name and counts are for display,
+      // so a refused profile request must not hold up the whole scan
+      let info: Json;
+      try {
+        info = (await call(paths.userInfo(id)))?.user;
+      } catch (e) {
+        if (e instanceof IgError && (e.kind === 'login_required' || e.kind === 'checkpoint')) throw e;
       }
-      if (!username) throw new IgError('unknown', 'Could not read the viewer username');
-      const user = await webProfile(username);
+      const count = (v: Json): number | undefined => (typeof v === 'number' ? v : undefined);
       return {
         id,
-        username,
-        followers: Number(user.edge_followed_by?.count ?? 0),
-        following: Number(user.edge_follow?.count ?? 0),
+        username: username ?? String(info?.username ?? ''),
+        followers: count(info?.follower_count),
+        following: count(info?.following_count),
       };
     },
 

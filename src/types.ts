@@ -200,11 +200,15 @@ export interface ScanPhaseState {
   total?: number;
   cursor?: string;
   error?: string;
+  /** what Instagram answered, shown under the error */
+  errorDetail?: string;
   startedAt?: number;
   finishedAt?: number;
 }
 
 export interface ScanState {
+  /** phases of the current scan, so it can be resumed after a reload */
+  wanted?: ScanPhase[];
   viewer?: { id: UserId; username: string; followers?: number; following?: number };
   phases: Record<ScanPhase, ScanPhaseState>;
   /** ms epoch until which the scan waits after a rate limit */
@@ -233,6 +237,8 @@ export type IgErrorKind =
 export class IgError extends Error {
   kind: IgErrorKind;
   status?: number;
+  /** endpoint that answered, ids removed */
+  path?: string;
   constructor(kind: IgErrorKind, message: string, status?: number) {
     super(message);
     this.name = 'IgError';
@@ -247,7 +253,8 @@ export class IgError extends Error {
 
 /** Everything that touches Instagram goes through this. One implementation talks to instagram.com, tests use the mock. */
 export interface IgApi {
-  viewer(): Promise<{ id: UserId; username: string; followers: number; following: number }>;
+  /** username and counts are missing when only the id could be read */
+  viewer(): Promise<{ id: UserId; username: string; followers?: number; following?: number }>;
   followers(userId: UserId, cursor?: string): Promise<Page<ListUser>>;
   following(userId: UserId, cursor?: string): Promise<Page<ListUser>>;
   profile(username: string): Promise<ProfileInfo & ListUser>;
