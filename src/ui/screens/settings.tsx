@@ -6,8 +6,7 @@ import { detectChatId, sendTest } from '../../notify/telegram';
 import { requestNotificationPermission } from '../../notify/local';
 import { downloadFile } from '../../report/report';
 import { getSettings } from '../../store/db';
-import { fmtCount } from '../../util';
-import { Badge, Card, Segmented, Toggle } from '../components';
+import { Badge, Card, Num, Segmented, Toggle } from '../components';
 import { AppMark, Icon } from '../icons';
 import { accounts, attempt, loadAccounts, loadRuns, route, settings, toast, updateSettings } from '../state';
 import { ActionSpeed, DeepSpeed } from './speed';
@@ -122,7 +121,7 @@ function MetaImportCard() {
             setBusy(false);
             if (!r) return;
             setRes(r);
-            toast('success', 'Follow dates imported', `${fmtCount(r.matched)} accounts matched.`);
+            toast('success', 'Follow dates imported', `${r.matched.toLocaleString()} accounts matched.`);
             await loadAccounts().catch(() => {});
           }}
         />
@@ -132,7 +131,7 @@ function MetaImportCard() {
       {res && (
         <p class="note">
           <Icon name="check" size={16} />
-          {fmtCount(res.followers)} followers and {fmtCount(res.following)} following read, {fmtCount(res.matched)} matched your saved accounts.
+          <Num n={res.followers} /> followers and <Num n={res.following} /> following read, <Num n={res.matched} /> matched your saved accounts.
         </p>
       )}
     </Card>
@@ -267,7 +266,7 @@ function BackupCard() {
               if (!file) return;
               const r = await attempt('Restore failed', () => importBackup(file));
               if (!r) return;
-              toast('success', 'Backup restored', `${fmtCount(r.accounts)} accounts, ${fmtCount(r.runs)} runs.`);
+              toast('success', 'Backup restored', `${r.accounts.toLocaleString()} accounts, ${r.runs.toLocaleString()} runs.`);
               settings.value = await getSettings();
               await Promise.all([loadAccounts(), loadRuns()]).catch(() => {});
             }}

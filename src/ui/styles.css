@@ -129,6 +129,40 @@
   font-variant-numeric: tabular-nums;
 }
 
+.num {
+  position: relative;
+  cursor: pointer;
+}
+
+.num:not(.is-open)::after {
+  content: attr(data-full);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  z-index: 2;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 650;
+  letter-spacing: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%);
+  transition: opacity 0.1s;
+}
+
+@media (hover: hover) {
+  .num:hover::after {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
 .muted {
   color: var(--muted);
 }
@@ -1283,6 +1317,13 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.review input {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .review__top {
@@ -1589,6 +1630,10 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.stat dd:has(.num) {
+  overflow: visible;
 }
 
 .stat.is-bad dd {

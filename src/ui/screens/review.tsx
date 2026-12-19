@@ -1,9 +1,9 @@
 import { computed, signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import type { Account, ProtectReason, ScoreResult } from '../../types';
-import { fmtCount, fmtDuration } from '../../util';
+import { fmtDuration } from '../../util';
 import { estimateDuration } from '../../queue/scheduler';
-import { Avatar, Badge, Empty, ScoreMeter, Segmented, Sheet, SkeletonRows, Toggle } from '../components';
+import { Avatar, Badge, Empty, Num, ScoreMeter, Segmented, Sheet, SkeletonRows, Toggle } from '../components';
 import { Icon } from '../icons';
 import {
   ACTIONS,
@@ -129,7 +129,7 @@ function Stats({ a }: { a: Account }) {
       {list.map((x) => (
         <div class={x.bad ? 'stat is-bad' : 'stat'} title={x.title}>
           <dt>{x.label}</dt>
-          <dd class="tabnum">{x.value}</dd>
+          <dd class="tabnum">{x.count != null ? <Num key={a.id} n={x.count} inRow /> : x.value}</dd>
         </div>
       ))}
     </dl>
@@ -503,7 +503,7 @@ export function ReviewScreen() {
               onClick={() => (tab.value = t.id)}
             >
               {t.label}
-              <span class="tab__count tabnum">{fmtCount(c[t.id])}</span>
+              <span class="tab__count tabnum"><Num n={c[t.id]} plain /></span>
             </button>
           ))}
         </div>

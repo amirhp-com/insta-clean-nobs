@@ -20,6 +20,7 @@ import {
   withActionPreset,
   withDeepPreset,
 } from '../src/ui/model';
+import { Num } from '../src/ui/components';
 import { VirtualList } from '../src/ui/vlist';
 import { ReviewRow } from '../src/ui/screens/review';
 
@@ -177,5 +178,18 @@ describe('components', () => {
     expect(got).toHaveLength(2);
     render(null, el);
     el.remove();
+  });
+
+  it('shows the exact number behind a shortened one', async () => {
+    const el = document.createElement('div');
+    render(<Num n={3658} />, el);
+    const num = el.querySelector('.num') as HTMLElement;
+    expect([num.textContent, num.dataset.full]).toEqual(['3.7K', '3,658']);
+    num.click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(el.textContent).toBe('3,658');
+    render(<Num n={150} />, el);
+    expect([el.textContent, el.querySelector('.num')]).toEqual(['150', null]);
+    render(null, el);
   });
 });

@@ -1,6 +1,6 @@
 import type { ScanPhase, ScanPhaseState } from '../../types';
-import { fmtCount, fmtDate, fmtDuration } from '../../util';
-import { Bar, Card, Countdown } from '../components';
+import { fmtDate, fmtDuration } from '../../util';
+import { Bar, Card, Countdown, Num } from '../components';
 import { Icon } from '../icons';
 import { deepDuration, fmtClock } from '../model';
 import { accounts, attempt, nowTick, route, scan, scannerLive, scanRunning, settings, svc } from '../state';
@@ -55,8 +55,13 @@ function Step({ i, id, title, desc }: { i: number; id: ScanPhase; title: string;
         {(p.fetched > 0 || total) && (
           <div class="step__progress">
             <span class="tabnum">
-              <strong>{fmtCount(p.fetched)}</strong>
-              {total ? ` of ${fmtCount(total)}` : ''}
+              <strong><Num n={p.fetched} /></strong>
+              {total ? (
+                <>
+                  {' '}
+                  of <Num n={total} />
+                </>
+              ) : null}
             </span>
             {left != null && <span class="muted">about {fmtDuration(left)} left</span>}
           </div>
@@ -64,7 +69,7 @@ function Step({ i, id, title, desc }: { i: number; id: ScanPhase; title: string;
         {total && p.status !== 'idle' ? <Bar value={p.fetched / total} tone={p.status === 'done' ? 'success' : p.status === 'error' ? 'danger' : 'accent'} /> : null}
         {gap > 0 && (
           <p class="step__note">
-            {fmtCount(gap)} fewer than your profile shows. Instagram’s count includes deactivated and restricted accounts, so the list is usually a little shorter.
+            <Num n={gap} /> fewer than your profile shows. Instagram’s count includes deactivated and restricted accounts, so the list is usually a little shorter.
           </p>
         )}
         {p.missed?.length ? (
@@ -148,8 +153,8 @@ export function ScanScreen() {
             {st.viewer?.username ? (
               <>
                 <strong>@{st.viewer.username}</strong>
-                {st.viewer.followers != null && <> · {fmtCount(st.viewer.followers)} followers</>}
-                {st.viewer.following != null && <> · {fmtCount(st.viewer.following)} following</>}
+                {st.viewer.followers != null && <> · <Num n={st.viewer.followers} /> followers</>}
+                {st.viewer.following != null && <> · <Num n={st.viewer.following} /> following</>}
               </>
             ) : (
               'Reads your lists slowly, page by page, and keeps everything in this browser.'
@@ -209,7 +214,7 @@ export function ScanScreen() {
           <Card>
             <div class="inline-cta">
               <p>
-                <strong class="tabnum">{fmtCount(accounts.value.length)}</strong> accounts saved. Review the suggestions when you’re ready.
+                <strong class="tabnum"><Num n={accounts.value.length} /></strong> accounts saved. Review the suggestions when you’re ready.
               </p>
               <button type="button" class="btn" onClick={() => (route.value = 'review')}>
                 Review <Icon name="chevron" size={16} />

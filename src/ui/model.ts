@@ -286,6 +286,8 @@ export interface Stat {
   label: string;
   value: string;
   title?: string;
+  /** the exact number behind `value` */
+  count?: number;
   /** stands out as a ghost sign */
   bad?: boolean;
 }
@@ -299,11 +301,10 @@ export function profileStats(a: Account, now: number = Date.now()): Stat[] | und
   else if (!p.postsVisible) Object.assign(last, { value: 'Hidden', title: 'Private account, its posts are hidden' });
   else if (p.lastPostAt)
     Object.assign(last, { value: fmtAgo(p.lastPostAt, now), title: new Date(p.lastPostAt).toLocaleDateString(), bad: now - p.lastPostAt >= 365 * 86400000 });
-  const full = (n: number) => n.toLocaleString();
   return [
-    { label: 'Followers', value: fmtCount(p.followers), title: full(p.followers) },
-    { label: 'Following', value: fmtCount(p.following), title: full(p.following), bad: p.following >= 1000 && p.followers < p.following / 10 },
-    { label: 'Posts', value: fmtCount(p.posts), title: full(p.posts), bad: p.posts === 0 },
+    { label: 'Followers', value: fmtCount(p.followers), count: p.followers },
+    { label: 'Following', value: fmtCount(p.following), count: p.following, bad: p.following >= 1000 && p.followers < p.following / 10 },
+    { label: 'Posts', value: fmtCount(p.posts), count: p.posts, bad: p.posts === 0 },
     last,
   ];
 }

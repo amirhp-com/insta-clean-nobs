@@ -3,7 +3,7 @@ import type { QueueItem, Run } from '../../types';
 import { db } from '../../store/db';
 import { estimateDuration } from '../../queue/scheduler';
 import { fmtCount, fmtDuration } from '../../util';
-import { Avatar, Badge, Card, Empty, ProgressRing, Sheet, SkeletonRows } from '../components';
+import { Avatar, Badge, Card, Empty, Num, ProgressRing, Sheet, SkeletonRows } from '../components';
 import { Icon } from '../icons';
 import { ACTION_PAST, RUN_TITLE, cap, fmtTime, roughDuration, runState, type Tone } from '../model';
 import { activeRun, attempt, historyRun, liveLog, nowTick, route, runs, runsLoaded, settings, svc, toast } from '../state';
@@ -102,7 +102,7 @@ function CurrentRun({ run }: { run: Run }) {
           <ProgressRing value={run.total ? handled / run.total : 0} tone={state.tone} label={`${handled} of ${run.total} handled`}>
             <strong class="tabnum">{run.total ? Math.round((handled / run.total) * 100) : 0}%</strong>
             <span class="tabnum muted">
-              {fmtCount(handled)}/{fmtCount(run.total)}
+              <Num n={handled} />/<Num n={run.total} />
             </span>
           </ProgressRing>
           <div class="runcard__info">
@@ -129,19 +129,19 @@ function CurrentRun({ run }: { run: Run }) {
         <dl class="stats4">
           <div>
             <dt>Done</dt>
-            <dd class="tabnum">{fmtCount(run.done)}</dd>
+            <dd class="tabnum"><Num n={run.done} /></dd>
           </div>
           <div>
             <dt>Failed</dt>
-            <dd class={run.failed ? 'tabnum is-danger' : 'tabnum'}>{fmtCount(run.failed)}</dd>
+            <dd class={run.failed ? 'tabnum is-danger' : 'tabnum'}><Num n={run.failed} /></dd>
           </div>
           <div>
             <dt>Skipped</dt>
-            <dd class="tabnum">{fmtCount(run.skipped)}</dd>
+            <dd class="tabnum"><Num n={run.skipped} /></dd>
           </div>
           <div>
             <dt>Total</dt>
-            <dd class="tabnum">{fmtCount(run.total)}</dd>
+            <dd class="tabnum"><Num n={run.total} /></dd>
           </div>
         </dl>
         <div class="btn-row">
@@ -211,7 +211,7 @@ function CurrentRun({ run }: { run: Run }) {
           }
         >
           <p>
-            The {fmtCount(Math.max(0, run.total - handled))} accounts still waiting are cancelled. Finished actions stay done, and you can undo them from
+            The <Num n={Math.max(0, run.total - handled)} /> accounts still waiting are cancelled. Finished actions stay done, and you can undo them from
             History.
           </p>
         </Sheet>
@@ -231,7 +231,7 @@ export function RunListItem({ run, onOpen }: { run: Run; onOpen: () => void }) {
             {run.isUndo && <Badge>Undo</Badge>}
           </span>
           <span class="runitem__meta tabnum">
-            {fmtTime(run.createdAt)} · {fmtCount(run.done)} of {fmtCount(run.total)} done
+            {fmtTime(run.createdAt)} · <Num n={run.done} plain /> of <Num n={run.total} plain /> done
             {run.failed ? ` · ${fmtCount(run.failed)} failed` : ''}
           </span>
         </span>

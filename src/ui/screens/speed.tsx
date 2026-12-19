@@ -1,7 +1,7 @@
 // Speed controls, shown in Settings and next to the work they affect.
 import type { ActionType, PacingPreset, PacingSettings } from '../../types';
-import { fmtCount, fmtDuration } from '../../util';
-import { NumField, Segmented, Toggle } from '../components';
+import { fmtDuration } from '../../util';
+import { Num, NumField, Segmented, Toggle } from '../components';
 import { Icon } from '../icons';
 import { SPEEDS, deepDuration, deepPresetOf, deepSummary, pacingSummary, perDay, setRange, withActionPreset, withDeepPreset } from '../model';
 import { accounts, scan, settings, updateSettings } from '../state';
@@ -34,7 +34,7 @@ export function ActionSpeed({ full, type = 'remove_follower' }: { full?: boolean
       <Segmented label="Remove and unfollow speed" value={p.preset} onChange={(v) => save(withActionPreset(p, v))} options={SPEEDS} />
       <p class="explain" aria-live="polite">
         {pacingSummary(p, type)}
-        {total > 0 && day > 0 && <> At that pace, {fmtCount(total)} followers would take about {Math.ceil(total / day)} days.</>}
+        {total > 0 && day > 0 && <> At that pace, <Num n={total} /> followers would take about {Math.ceil(total / day)} days.</>}
       </p>
       <FastNote preset={p.preset} what="your account" />
       {(full || p.preset === 'custom') && (
@@ -80,7 +80,7 @@ export function DeepSpeed({ full }: { full?: boolean }) {
       <Segmented label="Deep check speed" value={preset} onChange={(v) => save(withDeepPreset(p, v))} options={SPEEDS} />
       <p class="explain" aria-live="polite">
         {deepSummary(p)}
-        {left > 0 && <> The {fmtCount(left)} still waiting take up to {fmtDuration(deepDuration(left, p))}.</>}
+        {left > 0 && <> The <Num n={left} /> still waiting take up to {fmtDuration(deepDuration(left, p))}.</>}
       </p>
       <FastNote preset={preset} what="the scan" />
       {(full || preset === 'custom') && (

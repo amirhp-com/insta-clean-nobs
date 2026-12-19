@@ -3,6 +3,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon, type IconName } from './icons';
 import { dismissToast, nowTick, toasts } from './state';
+import { fmtCount } from '../util';
 import { fmtCountdown, hueOf, initials, scoreLevel, type Tone } from './model';
 
 let uidN = 0;
@@ -226,6 +227,32 @@ export function ProgressRing({ value, size = 120, stroke = 10, children, label, 
       </svg>
       <div class="ring__center">{children}</div>
     </div>
+  );
+}
+
+/**
+ * A count, shortened when it is long ("3.7K"). Hovering shows the exact number above it, a click or tap swaps it in.
+ * `inRow`: inside something clickable, so a mouse click is left to the row (hover is enough there) and only a tap swaps.
+ * `plain`: inside a button, only the browser's own tooltip.
+ */
+export function Num({ n, inRow, plain }: { n: number; inRow?: boolean; plain?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const short = fmtCount(n);
+  const full = n.toLocaleString('en-US');
+  if (n < 1000) return <>{short}</>;
+  if (plain) return <span title={full}>{short}</span>;
+  return (
+    <span
+      class={open ? 'num is-open' : 'num'}
+      data-full={full}
+      onClick={(e) => {
+        if (inRow && matchMedia('(hover: hover)').matches) return;
+        e.stopPropagation();
+        setOpen(!open);
+      }}
+    >
+      {open ? full : short}
+    </span>
   );
 }
 

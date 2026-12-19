@@ -4,8 +4,8 @@ import type { QueueItem, Run } from '../../types';
 import { db } from '../../store/db';
 import { undoActionFor } from '../../queue/scheduler';
 import { buildReportCsv, buildReportHtml, downloadFile } from '../../report/report';
-import { fmtCount, fmtDuration } from '../../util';
-import { Avatar, Badge, Card, Empty, Segmented, Sheet, SkeletonRows } from '../components';
+import { fmtDuration } from '../../util';
+import { Avatar, Badge, Card, Empty, Num, Segmented, Sheet, SkeletonRows } from '../components';
 import { Icon } from '../icons';
 import { ACTION_PAST, RUN_TITLE, cap, UNDO, fmtTime } from '../model';
 import { attempt, historyRun, loadRuns, route, runs, runsLoaded, svc, toast } from '../state';
@@ -92,25 +92,25 @@ function RunDetail({ run }: { run: Run }) {
         <dl class="stats4">
           <div>
             <dt>Done</dt>
-            <dd class="tabnum">{fmtCount(run.done)}</dd>
+            <dd class="tabnum"><Num n={run.done} /></dd>
           </div>
           <div>
             <dt>Failed</dt>
-            <dd class={run.failed ? 'tabnum is-danger' : 'tabnum'}>{fmtCount(run.failed)}</dd>
+            <dd class={run.failed ? 'tabnum is-danger' : 'tabnum'}><Num n={run.failed} /></dd>
           </div>
           <div>
             <dt>Skipped</dt>
-            <dd class="tabnum">{fmtCount(run.skipped + cancelled)}</dd>
+            <dd class="tabnum"><Num n={run.skipped + cancelled} /></dd>
           </div>
           <div>
             <dt>Verified</dt>
-            <dd class="tabnum">{fmtCount(verified)}</dd>
+            <dd class="tabnum"><Num n={verified} /></dd>
           </div>
         </dl>
         {notStuck > 0 && (
           <p class="note note--warn">
             <Icon name="alert" size={16} />
-            {fmtCount(notStuck)} {notStuck === 1 ? 'action' : 'actions'} did not stick when checked again. Instagram may be quietly limiting your account; give it a day before the next
+            <Num n={notStuck} /> {notStuck === 1 ? 'action' : 'actions'} did not stick when checked again. Instagram may be quietly limiting your account; give it a day before the next
             run.
           </p>
         )}
