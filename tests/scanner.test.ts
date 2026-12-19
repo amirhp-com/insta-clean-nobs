@@ -4,7 +4,7 @@ import { PACING_PRESETS } from '../src/defaults';
 import { bus, type AppEvents } from '../src/events';
 import { IgError } from '../src/types';
 import type { Account, FriendshipStatus, IgApi, IgErrorKind, ListUser, Page, ProfileInfo, ScanState, UserId } from '../src/types';
-import { Scanner, nextLocalMidnight } from '../src/scan/scanner';
+import { canKeepPrevious, Scanner, nextLocalMidnight } from '../src/scan/scanner';
 import { needsDeepCheck } from '../src/score/ghost';
 
 vi.mock('../src/score/ghost', () => ({ needsDeepCheck: vi.fn(() => true) }));
@@ -404,6 +404,47 @@ describe('scanner', () => {
     const rec = await kvGet<{ day: string; count: number }>('scan:profileChecks', { day: '', count: 0 });
     expect(rec.count).toBe(1);
     expect((await getScanState()).phases.profiles.status).toBe('done');
+  });
+
+  it('can call off a list refresh started over a finished scan', async () => {
+    const api = new FakeIg();
+    await new Scanner(api, opts()).start();
+    const before = await getScanState();
+    const saved = await account('1');
+    expect(before.phases.profiles.status).toBe('done');
+    expect(canKeepPrevious(before)).toBe(false);
+
+    const s = new Scanner(api, opts());
+    let pages = 0;
+    api.onCall = (m) => m === 'followers' && ++pages === 2 && s.pause();
+    await s.start(['followers', 'following']);
+    const mid = await getScanState();
+    expect(mid.phases.followers).toMatchObject({ status: 'paused', fetched: 50 });
+    expect(canKeepPrevious(mid)).toBe(true);
+    // the same state as left by a version that kept no copy
+    const { previous: _, ...legacy } = structuredClone(mid);
+
+    expect(await s.keepPrevious()).toBe(true);
+    expect((await getScanState()).phases).toEqual(before.phases);
+    expect((await account('1')).profile).toEqual(saved.profile);
+
+    await db.kv.put({ key: 'scan', value: legacy });
+    expect(await new Scanner(api, opts()).keepPrevious()).toBe(true);
+    const st = await getScanState();
+    expect(st.phases.followers).toMatchObject({ status: 'done', fetched: api.followersList.length });
+    expect(st.phases.following).toMatchObject({ status: 'done', fetched: api.followingList.length });
+    expect(canKeepPrevious(st)).toBe(false);
+  });
+
+  it('never offers a previous scan when there is none, or once engagement was cleared', async () => {
+    const st = await getScanState();
+    st.phases.followers.status = 'paused';
+    expect(canKeepPrevious(st)).toBe(false);
+    const done = (phase: 'followers' | 'following' | 'engagement' | 'profiles') => ({ phase, status: 'done' as const, fetched: 1 });
+    st.previous = { followers: done('followers'), following: done('following'), engagement: done('engagement'), profiles: done('profiles') };
+    expect(canKeepPrevious(st)).toBe(true);
+    st.phases.engagement.status = 'paused';
+    expect(canKeepPrevious(st)).toBe(false);
   });
 
   it('goes on the same day when the daily limit is raised', async () => {

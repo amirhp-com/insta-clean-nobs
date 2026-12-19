@@ -81,6 +81,19 @@ export const backoffMs = (kind: IgError['kind'], hits: number): number => {
 const describe = (e: unknown): string | undefined =>
   e instanceof IgError ? `${e.status ?? 'No answer'}${e.path ? ` from ${e.path}` : ''}: ${e.message}` : undefined;
 
+const LISTS: ListPhase[] = ['followers', 'following'];
+
+/**
+ * A new scan was started over a finished one and has only touched the lists so far. Those are updated in place and
+ * nobody is marked as gone before the end, so the earlier result is still complete.
+ */
+export const canKeepPrevious = (st: ScanState): boolean => {
+  if (LISTS.every((p) => st.phases[p].status === 'done')) return false;
+  const had = (p: ScanPhase): boolean => (st.previous ? (st.previous[p] ?? st.phases[p]).status === 'done' : !!st.lastFullScanAt);
+  if (!LISTS.every(had)) return false;
+  return (['engagement', 'profiles'] as const).every((p) => st.phases[p].status === 'done' || (st.phases[p].status === 'idle' && !!st.previous));
+};
+
 /** gap before the last-post request, never longer than the gap between two profiles */
 export const lastPostGap = (p: PacingSettings): [number, number] => [
   Math.min(p.scanDelayMs[0], p.profileDelaySec[0] * 1000),
@@ -173,6 +186,30 @@ export class Scanner {
     bus.emit('scan:state', structuredClone(st));
   }
 
+  /** call off a scan that was started over a finished one and go back to that result */
+  async keepPrevious(): Promise<boolean> {
+    const loop = this.loop;
+    this.stop();
+    await loop?.catch(() => {});
+    const st = await getScanState();
+    if (!canKeepPrevious(st)) return false;
+    for (const p of LISTS) {
+      const old = st.previous?.[p];
+      if (old) st.phases[p] = old;
+      else if (st.phases[p].status !== 'done') {
+        // started by an older version that kept no copy: count what is saved
+        const fetched = await db.accounts.filter((a) => a[p === 'followers' ? 'followsMe' : 'iFollow'] === true).count();
+        st.phases[p] = { phase: p, status: 'done', fetched, total: st.phases[p].total, finishedAt: st.lastFullScanAt };
+      }
+    }
+    for (const p of ['engagement', 'profiles'] as const) st.phases[p] = st.previous?.[p] ?? st.phases[p];
+    delete st.previous;
+    delete st.resumeAt;
+    this.st = st;
+    await this.persist();
+    return true;
+  }
+
   /** like pause; the saved cursors stay, so a later start or resume continues from them */
   stop(): void {
     this.lastPhases = null;
@@ -232,6 +269,7 @@ export class Scanner {
     const busy = (p: ScanPhase) => ['running', 'paused', 'error'].includes(this.st.phases[p].status);
     const inProgress = phases.some(busy);
     if (!inProgress) {
+      this.st.previous = Object.fromEntries(phases.map((p) => [p, this.st.phases[p]]));
       for (const p of phases) this.st.phases[p] = { phase: p, status: 'idle', fetched: 0 };
       if (phases.includes('profiles')) this.st.profileQueue = [];
     }

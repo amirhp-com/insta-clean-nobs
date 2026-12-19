@@ -221,6 +221,8 @@ export interface ScanState {
   /** ids queued for the deep profile check */
   profileQueue: UserId[];
   lastFullScanAt?: number;
+  /** the finished phases a new scan replaced, so it can be called off */
+  previous?: Partial<Record<ScanPhase, ScanPhaseState>>;
 }
 
 export interface FriendshipStatus {

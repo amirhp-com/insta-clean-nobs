@@ -1,9 +1,11 @@
+import { useState } from 'preact/hooks';
 import type { ScanPhase, ScanPhaseState } from '../../types';
+import { canKeepPrevious } from '../../scan/scanner';
 import { fmtDate, fmtDuration } from '../../util';
-import { Bar, Card, Countdown, Num } from '../components';
+import { Bar, Card, Countdown, Num, Sheet } from '../components';
 import { Icon } from '../icons';
 import { deepDuration, fmtClock } from '../model';
-import { accounts, attempt, nowTick, route, scan, scannerLive, scanRunning, settings, svc } from '../state';
+import { accounts, attempt, nowTick, route, scan, scannerLive, scanRunning, settings, svc, toast } from '../state';
 import { KeepOpenBanner } from './shared';
 import { DeepSpeed } from './speed';
 
@@ -13,6 +15,8 @@ const PHASES: { id: ScanPhase; title: string; desc: string }[] = [
   { id: 'engagement', title: 'Engagement', desc: 'Likes and comments on your recent posts, story viewers and DM threads.' },
   { id: 'profiles', title: 'Deep check', desc: 'Opens the profile of likely ghosts for post count and last post. Slow on purpose.' },
 ];
+
+const LISTS: ScanPhase[] = ['followers', 'following'];
 
 const STATUS_TEXT: Record<ScanPhaseState['status'], string> = {
   idle: 'Not started',
@@ -142,6 +146,8 @@ export function ScanScreen() {
   const started = Object.values(st.phases).some((p) => p.status !== 'idle');
   const s = () => svc().scanner;
 
+  const [ask, setAsk] = useState<'' | 'all' | 'lists'>('');
+  const canKeep = canKeepPrevious(st);
   const start = (phases?: ScanPhase[]) => void attempt('Scan stopped', () => s().start(phases));
 
   return (
@@ -195,16 +201,61 @@ export function ScanScreen() {
               </>
             ) : (
               <>
-                <button type="button" class="btn btn--primary" onClick={() => start()}>
+                <button type="button" class="btn btn--primary" onClick={() => (started ? setAsk('all') : start())}>
                   <Icon name="play" size={18} /> {started ? 'Scan again' : 'Start full scan'}
                 </button>
-                <button type="button" class="btn" onClick={() => start(['followers', 'following'])}>
-                  Lists only
+                <button type="button" class="btn" onClick={() => (started ? setAsk('lists') : start(LISTS))}>
+                  {started ? 'Refresh lists' : 'Lists only'}
                 </button>
               </>
             )}
+            {canKeep && (
+              <button
+                type="button"
+                class="btn"
+                onClick={async () => {
+                  if (await attempt('Could not go back', () => s().keepPrevious())) toast('success', 'Back to your previous scan', 'Nothing was lost. You can go on in Review.');
+                }}
+              >
+                <Icon name="undo" size={18} /> Keep previous scan
+              </button>
+            )}
           </div>
+          {canKeep && (
+            <p class="step__note">Your earlier scan is still saved and Review works with it. Resume reads the lists again; Keep previous scan calls that off.</p>
+          )}
         </Card>
+
+        {ask && (
+          <Sheet
+            title={ask === 'all' ? 'Scan everything again?' : 'Read your lists again?'}
+            onClose={() => setAsk('')}
+            footer={
+              <>
+                <button type="button" class="btn" onClick={() => setAsk('')}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--primary"
+                  onClick={() => {
+                    setAsk('');
+                    start(ask === 'all' ? undefined : LISTS);
+                  }}
+                >
+                  {ask === 'all' ? 'Scan again' : 'Refresh lists'}
+                </button>
+              </>
+            }
+          >
+            <p>
+              {ask === 'all'
+                ? 'This reads your followers, following and engagement again, then deep checks likely ghosts that were not checked yet.'
+                : 'This reads your followers and following again to find who joined or left.'}{' '}
+              Profiles already checked, your keep list and your history stay.
+            </p>
+          </Sheet>
+        )}
 
         <Card title="Deep check speed">
           <DeepSpeed />
