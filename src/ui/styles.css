@@ -33,6 +33,8 @@
   --bg: #f6f7f9;
   --surface: #ffffff;
   --surface-2: #f0f1f4;
+  --stripe: #f3f4f8;
+  --row-hover: #e9ebf1;
   --raised: #ffffff;
   --fg: #0f1115;
   --muted: #5b6170;
@@ -57,6 +59,8 @@
   --bg: #0e0f12;
   --surface: #17191e;
   --surface-2: #1f2228;
+  --stripe: #1f2229;
+  --row-hover: #282c35;
   --raised: #2e323b;
   --fg: #eceef2;
   --muted: #a3a9b5;
@@ -928,6 +932,16 @@
   accent-color: var(--primary);
 }
 
+.speed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.speed > * {
+  margin: 0;
+}
+
 .numfield {
   display: flex;
   flex-direction: column;
@@ -1436,16 +1450,35 @@
 .arow {
   height: 100%;
   display: grid;
-  grid-template-columns: 40px 44px minmax(0, 1fr) 52px;
+  grid-template-columns: 40px 44px minmax(0, 1fr) auto;
+  grid-template-rows: 44px auto 1fr;
+  grid-template-areas: 'check pic head side' 'check stats stats stats' 'check foot foot foot';
   column-gap: 10px;
+  row-gap: 8px;
   align-items: start;
   padding: 10px 14px 10px 4px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  cursor: pointer;
   transition: background 0.12s;
 }
 
-.arow.is-checked {
+.arow.is-alt {
+  background: var(--stripe);
+}
+
+.arow.is-locked {
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .arow:not(.is-locked):hover {
+    background: var(--row-hover);
+  }
+}
+
+.arow.is-checked,
+.arow.is-checked:hover {
   background: var(--primary-subtle);
 }
 
@@ -1484,15 +1517,82 @@
   color: var(--faint);
 }
 
-.arow .avatar {
-  margin-top: 0;
+.arow .check {
+  grid-area: check;
 }
 
-.arow__main {
+.arow__pic {
+  grid-area: pic;
+  display: block;
+  border-radius: 50%;
+  text-decoration: none;
+  transition: box-shadow 0.12s;
+}
+
+.arow__pic:hover {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.arow__head {
+  grid-area: head;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.arow__foot {
+  grid-area: foot;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+}
+
+.arow__stats {
+  grid-area: stats;
+  min-width: 0;
+  height: 42px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.25fr);
+  column-gap: 8px;
+  align-items: center;
+}
+
+.arow__stats--none {
+  display: flex;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.stat {
+  min-width: 0;
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.stat dt {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.stat dd {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stat.is-bad dd {
+  color: var(--danger-fg);
 }
 
 .arow__l1 {
@@ -1514,7 +1614,8 @@
   text-decoration: none;
 }
 
-.uname:hover {
+.uname:hover,
+.fname:hover {
   text-decoration: underline;
 }
 
@@ -1547,24 +1648,17 @@
 
 .fname {
   min-width: 0;
+  color: inherit;
+  text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .sub {
-  flex: none;
-  color: var(--faint);
-}
-
-.arow__l3 {
-  height: 16px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--muted);
-  white-space: nowrap;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 
 .chips {
@@ -1643,17 +1737,18 @@
 }
 
 .arow__side {
-  height: 100%;
+  grid-area: side;
+  height: 44px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: space-between;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 6px;
 }
 
 .star {
   width: 44px;
   height: 44px;
-  margin: -8px -10px 0 0;
+  margin: 0 -10px 0 0;
   display: grid;
   place-items: center;
   border-radius: var(--r-md);
@@ -1678,7 +1773,6 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 5px;
-  margin-bottom: 4px;
 }
 
 .meter__num {
@@ -1809,8 +1903,38 @@
     padding: 0 16px;
     font-size: 14px;
   }
+}
+
+@media (min-width: 760px) {
   .arow {
+    grid-template-columns: 40px 44px minmax(0, 1fr) 400px 64px;
+    grid-template-rows: 44px 1fr;
+    grid-template-areas: 'check pic head stats side' 'check pic foot stats side';
+    column-gap: 14px;
+    row-gap: 4px;
     padding-right: 20px;
+  }
+  .arow__stats {
+    height: 100%;
+  }
+  .arow__stats--none {
+    justify-content: center;
+  }
+  .stat dd {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  .stat:last-child dd {
+    font-size: 17px;
+  }
+  .arow__side {
+    height: 100%;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .arow .star {
+    margin-top: -8px;
   }
 }
 

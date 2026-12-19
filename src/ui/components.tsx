@@ -273,8 +273,12 @@ export function NumField(props: { label: string; value: number; min?: number; ma
           max={props.max}
           step={props.step ?? 1}
           onChange={(e) => {
-            const n = Number((e.target as HTMLInputElement).value);
-            if (Number.isFinite(n)) props.onChange(Math.max(props.min ?? -Infinity, Math.min(props.max ?? Infinity, n)));
+            const input = e.target as HTMLInputElement;
+            const n = input.value.trim() === '' ? NaN : Math.round(Number(input.value));
+            const v = Number.isFinite(n) ? Math.max(props.min ?? -Infinity, Math.min(props.max ?? Infinity, n)) : props.value;
+            // show what is really used, also when the typed number was out of range
+            input.value = String(v);
+            if (v !== props.value) props.onChange(v);
           }}
         />
         {props.suffix && <span class="numfield__suffix">{props.suffix}</span>}

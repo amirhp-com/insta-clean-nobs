@@ -1,6 +1,5 @@
 import { useState } from 'preact/hooks';
-import type { PacingPreset, PacingSettings, ScorePreset, Settings } from '../../types';
-import { PACING_PRESETS } from '../../defaults';
+import type { ScorePreset, Settings } from '../../types';
 import { PRESET_THRESHOLDS } from '../../score/ghost';
 import { exportBackup, importBackup, importMetaExport, type MetaImportResult } from '../../scan/import-export';
 import { detectChatId, sendTest } from '../../notify/telegram';
@@ -8,10 +7,10 @@ import { requestNotificationPermission } from '../../notify/local';
 import { downloadFile } from '../../report/report';
 import { getSettings } from '../../store/db';
 import { fmtCount } from '../../util';
-import { Badge, Card, NumField, Segmented, Toggle } from '../components';
+import { Badge, Card, Segmented, Toggle } from '../components';
 import { AppMark, Icon } from '../icons';
-import { pacingSummary, perDay } from '../model';
 import { accounts, attempt, loadAccounts, loadRuns, route, settings, toast, updateSettings } from '../state';
+import { ActionSpeed, DeepSpeed } from './speed';
 
 const RISKS = [
   { icon: 'alert' as const, text: 'Automating follows, unfollows and removals is against Instagram’s Terms of Use. Your account could be limited, or in rare cases disabled.' },
@@ -55,67 +54,6 @@ export function WelcomeScreen() {
         </Card>
       </div>
     </div>
-  );
-}
-
-const PACE_FIELDS: { key: keyof PacingSettings; label: string; suffix: string; min: number; max: number }[] = [
-  { key: 'minDelaySec', label: 'Shortest gap', suffix: 's', min: 10, max: 3600 },
-  { key: 'maxDelaySec', label: 'Longest gap', suffix: 's', min: 10, max: 7200 },
-  { key: 'batchSize', label: 'Break after', suffix: 'actions', min: 1, max: 500 },
-  { key: 'batchPauseMin', label: 'Break length', suffix: 'min', min: 0, max: 600 },
-];
-
-function PacingCard() {
-  const p = settings.value.pacing;
-  const setPreset = (preset: PacingPreset) =>
-    void updateSettings({ pacing: preset === 'custom' ? { ...p, preset } : PACING_PRESETS[preset] });
-  const edit = (patch: Partial<PacingSettings>) => {
-    const next = { ...p, ...patch, preset: 'custom' as const };
-    if (next.maxDelaySec < next.minDelaySec) next.maxDelaySec = next.minDelaySec;
-    void updateSettings({ pacing: next });
-  };
-  const total = accounts.value.filter((a) => a.followsMe).length;
-  const day = perDay(p);
-  return (
-    <Card title="Pacing">
-      <Segmented
-        label="Pacing preset"
-        value={p.preset}
-        onChange={setPreset}
-        options={[
-          { value: 'safe', label: 'Safe' },
-          { value: 'balanced', label: 'Balanced' },
-          { value: 'custom', label: 'Custom' },
-        ]}
-      />
-      <p class="explain" aria-live="polite">
-        {pacingSummary(p)}
-        {total > 0 && day > 0 && <> At that pace, {fmtCount(total)} followers would take about {Math.ceil(total / day)} days.</>}
-      </p>
-      <div class="grid2">
-        {PACE_FIELDS.map((f) => (
-          <NumField label={f.label} suffix={f.suffix} min={f.min} max={f.max} value={p[f.key] as number} onChange={(v) => edit({ [f.key]: v })} />
-        ))}
-      </div>
-      <h3 class="subhead">Daily limits</h3>
-      <div class="grid3">
-        <NumField label="Removals" min={0} max={1000} value={p.dailyCaps.remove_follower} onChange={(v) => edit({ dailyCaps: { ...p.dailyCaps, remove_follower: v } })} />
-        <NumField label="Unfollows" min={0} max={1000} value={p.dailyCaps.unfollow} onChange={(v) => edit({ dailyCaps: { ...p.dailyCaps, unfollow: v } })} />
-        <NumField label="Blocks" min={0} max={1000} value={p.dailyCaps.block} onChange={(v) => edit({ dailyCaps: { ...p.dailyCaps, block: v } })} />
-      </div>
-      <Toggle
-        label="Only during active hours"
-        hint="Real people sleep. Actions wait outside these hours."
-        checked={!!p.activeHours}
-        onChange={(on) => edit({ activeHours: on ? { start: 8, end: 24 } : null })}
-      />
-      {p.activeHours && (
-        <div class="grid2">
-          <NumField label="From" suffix=":00" min={0} max={23} value={p.activeHours.start} onChange={(v) => edit({ activeHours: { ...p.activeHours!, start: v } })} />
-          <NumField label="Until" suffix=":00" min={1} max={24} value={p.activeHours.end} onChange={(v) => edit({ activeHours: { ...p.activeHours!, end: v } })} />
-        </div>
-      )}
-    </Card>
   );
 }
 
@@ -348,7 +286,7 @@ export function SettingsScreen() {
       <div class="screen__inner">
         <header class="page-head">
           <h1 class="page-title">Settings</h1>
-          <p class="page-sub">Pacing, scoring and where updates go. Changes save right away.</p>
+          <p class="page-sub">Speed, scoring and where updates go. Changes save right away.</p>
         </header>
 
         {!accounts.value.length && (
@@ -356,7 +294,7 @@ export function SettingsScreen() {
             <Icon name="info" />
             <div>
               <strong>Next: your first scan</strong>
-              <p>Check pacing and keep dry run on for the first round. Then scan your lists.</p>
+              <p>Check the speed and keep dry run on for the first round. Then scan your lists.</p>
               <button type="button" class="btn btn--primary btn--sm" onClick={() => (route.value = 'scan')}>
                 Go to Scan
               </button>
@@ -373,7 +311,12 @@ export function SettingsScreen() {
           />
         </Card>
 
-        <PacingCard />
+        <Card title="Remove and unfollow speed">
+          <ActionSpeed full />
+        </Card>
+        <Card title="Deep check speed">
+          <DeepSpeed full />
+        </Card>
         <ScoringCard />
         <MetaImportCard />
         <TelegramCard />

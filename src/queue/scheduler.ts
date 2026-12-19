@@ -48,6 +48,8 @@ export interface SchedulerOptions {
 export interface WorkerState {
   /** no action before this time (gap, batch pause, backoff, cap or cooldown) */
   nextAt?: number;
+  /** why nextAt is set when it comes from the speed settings; missing for backoffs and cooldowns */
+  hold?: 'gap' | 'break' | 'cap';
   sinceBatch: number;
   sinceVerify: number;
   /** consecutive rate-limit hits, reset by a successful action */
@@ -346,6 +348,28 @@ export class Scheduler {
     });
   }
 
+  /** the speed settings changed: shorten a wait they caused. Cooldowns from Instagram stay as they are. */
+  repace(): Promise<void> {
+    return this.op(async () => {
+      const state = await loadState();
+      const t = this.now();
+      if (!state.hold || !state.nextAt || state.nextAt <= t) return;
+      const { pacing } = await getSettings();
+      if (state.hold === 'cap') {
+        const run = await this.currentRun();
+        if (!run) return;
+        const used = (await dailyCounts(t))[counterKey(run.type, run.dryRun)] ?? 0;
+        if (used >= (pacing.dailyCaps[run.type] ?? Infinity)) return;
+        state.hold = 'gap';
+        state.nextAt = t + actionDelayMs(pacing, this.random);
+      } else {
+        const wait = state.hold === 'break' ? batchPauseMs(pacing, this.random) : actionDelayMs(pacing, this.random);
+        state.nextAt = Math.min(state.nextAt, t + wait);
+      }
+      await saveState(state);
+    });
+  }
+
   /** stop the current run; pending items become 'cancelled' */
   async stop(runId?: string): Promise<void> {
     await this.op(async () => {
@@ -529,6 +553,7 @@ export class Scheduler {
     if (used >= cap) {
       const at = capResumeAt(t, this.random);
       state.nextAt = at;
+      state.hold = 'cap';
       await saveState(state);
       await this.patchRun(run.id, (r) => showNext(r, at));
       this.alert('info', 'Daily limit reached', `${used} done today. Continuing after midnight (${clockTime(at)}).`, run.id);
@@ -577,8 +602,12 @@ export class Scheduler {
     let gap: number;
     if (state.sinceBatch >= Math.max(1, pacing.batchSize)) {
       state.sinceBatch = 0;
+      state.hold = 'break';
       gap = batchPauseMs(pacing, this.random);
-    } else gap = actionDelayMs(pacing, this.random);
+    } else {
+      state.hold = 'gap';
+      gap = actionDelayMs(pacing, this.random);
+    }
     state.nextAt = t + gap;
     await saveState(state);
 
@@ -622,6 +651,8 @@ export class Scheduler {
     if (next.status === 'pending') await this.putRequeued(next);
     else await db.items.put(next);
     state.nextAt = Math.max(state.nextAt ?? 0, t + gap);
+    if (next.status === 'pending') delete state.hold;
+    else state.hold = 'gap';
     await saveState(state);
     const updated = await this.syncRun(run.id, (r) => showNext(r, state.nextAt));
     bus.emit('run:item', { run: updated ?? run, item: next });
@@ -643,6 +674,7 @@ export class Scheduler {
       const cd = cooldownMs(state.rateHits);
       const at = this.now() + cd;
       state.nextAt = Math.max(state.nextAt ?? 0, at);
+      delete state.hold;
       await saveState(state);
       await this.syncRun(runId, (r) => {
         // a run the user paused stays paused; the cooldown still holds through nextAt
@@ -696,6 +728,7 @@ export class Scheduler {
     const at = this.now() + SILENT_BLOCK_COOLDOWN_MS;
     const s = await loadState();
     s.nextAt = Math.max(s.nextAt ?? 0, at);
+    delete s.hold;
     await saveState(s);
     await this.syncRun(runId, (r) => {
       if (!isActive(r) || (r.status === 'paused' && !r.resumeAt)) return;

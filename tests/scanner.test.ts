@@ -406,6 +406,31 @@ describe('scanner', () => {
     expect((await getScanState()).phases.profiles.status).toBe('done');
   });
 
+  it('goes on the same day when the daily limit is raised', async () => {
+    const limit = (profileDailyCap: number) =>
+      saveSettings({ pacing: { ...PACING_PRESETS.safe, scanDelayMs: [0, 0], profileDelaySec: [0, 0], profileDailyCap } });
+    await limit(2);
+    await upsertAccounts([10, 15, 20, 25].map((n) => user(n)).map((u) => ({ ...u, followsMe: true })));
+    const api = new FakeIg();
+    let s: Scanner;
+    const forever = (ms: number, signal: AbortSignal) =>
+      ms < 1000
+        ? Promise.resolve()
+        : new Promise<void>((_, no) => {
+            signal.addEventListener('abort', () => no(new DOMException('Aborted', 'AbortError')), { once: true });
+            // still over the limit, then raised
+            void s
+              .repace()
+              .then(() => expect(signal.aborted).toBe(false))
+              .then(() => limit(100))
+              .then(() => s.repace());
+          });
+    s = new Scanner(api, { ...opts(), sleep: forever });
+    await s.start(['profiles']);
+    expect(api.calls.filter((c) => c.startsWith('profile:'))).toHaveLength(4);
+    expect((await getScanState()).phases.profiles.status).toBe('done');
+  });
+
   it('skips profiles checked in the last 14 days', async () => {
     const recent = clock - 3 * 86_400_000;
     const old = clock - 20 * 86_400_000;

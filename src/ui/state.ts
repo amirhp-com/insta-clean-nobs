@@ -171,6 +171,7 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   settings.value = { ...settings.value, ...patch };
   try {
     settings.value = await saveSettings(patch);
+    if (patch.pacing) await Promise.all([svc().scheduler.repace(), svc().scanner.repace()]);
   } catch (e) {
     toast('error', 'Could not save settings', friendlyError(e));
   }

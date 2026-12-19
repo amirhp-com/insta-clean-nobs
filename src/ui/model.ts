@@ -1,5 +1,7 @@
 // Pure view logic: tabs, filters, sorting, pacing math, run state text. No DOM, easy to test.
-import type { Account, ActionType, PacingSettings, Run, ScoreResult } from '../types';
+import type { Account, ActionType, PacingPreset, PacingSettings, Run, ScoreResult } from '../types';
+import { PACING_PRESETS } from '../defaults';
+import { fmtCount } from '../util';
 
 export type TabId = 'ghosts' | 'notBack' | 'iDont' | 'followers' | 'following' | 'kept';
 export type SortId = 'score' | 'newest' | 'oldest' | 'posts' | 'lastPost' | 'followers';
@@ -201,11 +203,116 @@ export function roughDuration(count: number, p: PacingSettings, type: ActionType
 
 const minutes = (sec: number): string => (sec < 90 ? `${Math.round(sec)} s` : `${Math.round((sec / 60) * 10) / 10} min`);
 
-export function pacingSummary(p: PacingSettings): string {
-  const day = perDay(p);
+const ACTION_NOUN: Record<ActionType, string> = {
+  remove_follower: 'removals',
+  unfollow: 'unfollows',
+  block: 'blocks',
+  follow: 'follows',
+  unblock: 'unblocks',
+};
+
+export const SPEEDS: { value: PacingPreset; label: string }[] = [
+  { value: 'safe', label: 'Safe' },
+  { value: 'balanced', label: 'Balanced' },
+  { value: 'fast', label: 'Fast' },
+  { value: 'custom', label: 'Custom' },
+];
+
+/** change the speed of removals and unfollows; the scan keeps its own */
+export function withActionPreset(p: PacingSettings, preset: PacingPreset): PacingSettings {
+  if (preset === 'custom') return { ...p, preset };
+  const { scanDelayMs, profilePreset, profileDelaySec, profileDailyCap } = p;
+  return { ...PACING_PRESETS[preset], scanDelayMs, profilePreset, profileDelaySec, profileDailyCap };
+}
+
+/** change the speed of the scan; removals and unfollows keep their own */
+export function withDeepPreset(p: PacingSettings, preset: PacingPreset): PacingSettings {
+  if (preset === 'custom') return { ...p, profilePreset: preset };
+  const { scanDelayMs, profileDelaySec, profileDailyCap } = PACING_PRESETS[preset];
+  return { ...p, profilePreset: preset, scanDelayMs, profileDelaySec, profileDailyCap };
+}
+
+/** the preset the saved numbers belong to (settings saved by older versions carry no deep check preset) */
+export function deepPresetOf(p: PacingSettings): PacingPreset {
+  if (p.profilePreset === 'custom') return 'custom';
+  const hit = (['safe', 'balanced', 'fast'] as const).find((k) => {
+    const x = PACING_PRESETS[k];
+    return x.profileDailyCap === p.profileDailyCap && x.profileDelaySec.every((v, i) => v === p.profileDelaySec[i]);
+  });
+  return hit ?? 'custom';
+}
+
+/** set one end of a min/max pair and drag the other end along if they cross */
+export const setRange = ([lo, hi]: [number, number], patch: { lo?: number; hi?: number }): [number, number] =>
+  patch.lo != null ? [patch.lo, Math.max(hi, patch.lo)] : patch.hi != null ? [Math.min(lo, patch.hi), patch.hi] : [lo, hi];
+
+/** seconds one deep check takes with both requests, the gaps and a share of the long breaks */
+const deepSec = (p: PacingSettings): number => {
+  const gap = (p.profileDelaySec[0] + p.profileDelaySec[1]) / 2;
+  const second = (Math.min(p.scanDelayMs[0] / 1000, p.profileDelaySec[0]) + Math.min(p.scanDelayMs[1] / 1000, p.profileDelaySec[1])) / 2;
+  return gap + second + 1 + 60 / 25;
+};
+
+/** accounts the deep check gets through in a day: [all need two requests, all need one] */
+export function deepPerDay(p: PacingSettings): [number, number] {
+  const byTime = Math.floor(86400 / deepSec(p));
+  return [Math.min(byTime, Math.floor(p.profileDailyCap / 2)), Math.min(byTime, p.profileDailyCap)];
+}
+
+/** time for `left` deep checks, assuming two requests each */
+export function deepDuration(left: number, p: PacingSettings): number {
+  const [day] = deepPerDay(p);
+  if (left <= 0) return 0;
+  if (day <= 0) return Infinity;
+  return left > day ? (left / day) * 86400000 : left * deepSec(p) * 1000;
+}
+
+export function deepSummary(p: PacingSettings): string {
+  const [lo, hi] = deepPerDay(p);
+  const n = lo === hi ? fmtCount(lo) : `${fmtCount(lo)} to ${fmtCount(hi)}`;
+  return `About ${n} accounts a day: one every ${minutes(p.profileDelaySec[0])}–${minutes(p.profileDelaySec[1])}, up to ${p.profileDailyCap.toLocaleString('en-US')} requests a day. Each account takes one or two requests.`;
+}
+
+/** "12 days ago", "5 mo ago", "3 yr ago" */
+export function fmtAgo(t: number, now: number = Date.now()): string {
+  const d = Math.floor((now - t) / 86400000);
+  if (d < 1) return 'Today';
+  if (d < 31) return `${d} ${d === 1 ? 'day' : 'days'} ago`;
+  if (d < 365) return `${Math.min(11, Math.floor(d / 30.44))} mo ago`;
+  return `${Math.floor(d / 365.25) || 1} yr ago`;
+}
+
+export interface Stat {
+  label: string;
+  value: string;
+  title?: string;
+  /** stands out as a ghost sign */
+  bad?: boolean;
+}
+
+/** the numbers of a row, or undefined when the profile was not read */
+export function profileStats(a: Account, now: number = Date.now()): Stat[] | undefined {
+  const p = a.profile;
+  if (!p || isGone(a)) return undefined;
+  const last: Stat = { label: 'Last post', value: 'Unknown' };
+  if (p.posts === 0) Object.assign(last, { value: 'Never', bad: true });
+  else if (!p.postsVisible) Object.assign(last, { value: 'Hidden', title: 'Private account, its posts are hidden' });
+  else if (p.lastPostAt)
+    Object.assign(last, { value: fmtAgo(p.lastPostAt, now), title: new Date(p.lastPostAt).toLocaleDateString(), bad: now - p.lastPostAt >= 365 * 86400000 });
+  const full = (n: number) => n.toLocaleString();
+  return [
+    { label: 'Followers', value: fmtCount(p.followers), title: full(p.followers) },
+    { label: 'Following', value: fmtCount(p.following), title: full(p.following), bad: p.following >= 1000 && p.followers < p.following / 10 },
+    { label: 'Posts', value: fmtCount(p.posts), title: full(p.posts), bad: p.posts === 0 },
+    last,
+  ];
+}
+
+export function pacingSummary(p: PacingSettings, type: ActionType = 'remove_follower'): string {
+  const day = perDay(p, type);
   const end = p.activeHours && p.activeHours.end % 24 === 0 ? 'midnight' : `${pad(p.activeHours?.end ?? 0)}:00`;
   const hours = p.activeHours ? `between ${pad(p.activeHours.start)}:00 and ${end}` : 'around the clock';
-  return `About ${day} removals a day: one every ${minutes(p.minDelaySec)}–${minutes(p.maxDelaySec)}, a ${p.batchPauseMin} min break after every ${p.batchSize}, ${hours}.`;
+  return `About ${day} ${ACTION_NOUN[type]} a day: one every ${minutes(p.minDelaySec)}–${minutes(p.maxDelaySec)}, a ${p.batchPauseMin} min break after every ${p.batchSize}, ${hours}.`;
 }
 
 // Time

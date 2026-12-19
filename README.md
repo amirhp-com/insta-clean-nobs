@@ -34,8 +34,8 @@ The extension zip: Chrome or Edge, open `chrome://extensions`, turn on Developer
 ## How it works
 
 1. **Scan.** Fetches your followers and following once and caches them. Then it reads engagement: who liked or commented on your recent posts, who viewed your stories, who you message. Only accounts that still look suspicious get a deep profile check (posts, followers and following, last post).
-2. **Review.** Each account gets a ghost score with reason chips. Mutuals, verified accounts, engaged accounts, DM contacts and your keep-list are protected. You filter, search and tick who goes; tapping a row opens the profile.
-3. **Clean on a schedule.** Removals run with random gaps, batch pauses, daily caps and active hours. The queue pauses itself when Instagram pushes back, checks for silent blocks, supports a dry run and resumes after a page reload. The final report (HTML or CSV) has an undo per account.
+2. **Review.** Each account gets a ghost score with reason chips. Mutuals, verified accounts, engaged accounts, DM contacts and your keep-list are protected. You filter, search and tick who goes; clicking a row ticks it, clicking the picture or name opens the profile in a new tab.
+3. **Clean on a schedule.** Pick a speed (Safe, Balanced, Fast or your own numbers), one for removing and unfollowing and one for the deep check, and change it at any time. Removals run with random gaps, batch pauses, daily caps and active hours. The queue pauses itself when Instagram pushes back, checks for silent blocks, supports a dry run and resumes after a page reload. The final report (HTML or CSV) has an undo per account.
 
 Extras: a Telegram bot (live progress message, `/status` `/pause` `/resume` `/stop` `/list`, final report file), browser notifications, a Meta "Download your information" import for exact follower-since dates, and a JSON backup.
 
@@ -57,7 +57,7 @@ Read this before you use it.
 
 - Automation is against Instagram's terms. Slow pacing lowers the risk of action blocks, verification prompts or account restrictions. It cannot remove it.
 - Start with a dry run, then a few hand-picked removals.
-- It is slow on purpose. For 12K followers: lists about an hour, deep check 3 to 6 days, removing 3 to 5K at 150 to 300 per day about 2 to 4 weeks.
+- It is slow on purpose. For 12K followers: lists about an hour, deep check 3 to 6 days, removing 3 to 5K at 150 to 300 per day about 2 to 4 weeks. Faster speeds shorten that and raise the risk of being limited.
 - The tab must stay open. iPhone pauses background tabs, so run long jobs on a computer and control them from Telegram.
 - Keep your VPN on one server while a run is active.
 - Removed followers cannot be restored. Undo means you follow them.

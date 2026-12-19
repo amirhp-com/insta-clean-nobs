@@ -149,7 +149,7 @@ export interface Run {
   skipped: number;
 }
 
-export type PacingPreset = 'safe' | 'balanced' | 'custom';
+export type PacingPreset = 'safe' | 'balanced' | 'fast' | 'custom';
 
 export interface PacingSettings {
   preset: PacingPreset;
@@ -164,6 +164,8 @@ export interface PacingSettings {
   activeHours: { start: number; end: number } | null;
   /** random gap between two list-page requests while scanning, ms */
   scanDelayMs: [number, number];
+  /** speed chosen for the deep check, separate from the action preset */
+  profilePreset: PacingPreset;
   /** random gap between two deep profile checks, seconds */
   profileDelaySec: [number, number];
   /** requests of the deep check per day, one or two per profile */

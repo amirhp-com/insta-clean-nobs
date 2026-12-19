@@ -1,0 +1,95 @@
+// Speed controls, shown in Settings and next to the work they affect.
+import type { ActionType, PacingPreset, PacingSettings } from '../../types';
+import { fmtCount, fmtDuration } from '../../util';
+import { NumField, Segmented, Toggle } from '../components';
+import { Icon } from '../icons';
+import { SPEEDS, deepDuration, deepPresetOf, deepSummary, pacingSummary, perDay, setRange, withActionPreset, withDeepPreset } from '../model';
+import { accounts, scan, settings, updateSettings } from '../state';
+
+const save = (pacing: PacingSettings) => void updateSettings({ pacing });
+
+function FastNote({ preset, what }: { preset: PacingPreset; what: string }) {
+  if (preset !== 'fast') return null;
+  return (
+    <p class="note note--warn">
+      <Icon name="alert" size={16} />
+      Instagram is more likely to limit {what} at this speed. If it does, the app pauses and waits.
+    </p>
+  );
+}
+
+/** Speed of removals, unfollows and blocks. `full` always shows every number, otherwise only Custom does. */
+export function ActionSpeed({ full, type = 'remove_follower' }: { full?: boolean; type?: ActionType }) {
+  const p = settings.value.pacing;
+  const edit = (patch: Partial<PacingSettings>) => save({ ...p, ...patch, preset: 'custom' });
+  const gap = (patch: { lo?: number; hi?: number }) => {
+    const [minDelaySec, maxDelaySec] = setRange([p.minDelaySec, p.maxDelaySec], patch);
+    edit({ minDelaySec, maxDelaySec });
+  };
+  const cap = (k: ActionType) => (v: number) => edit({ dailyCaps: { ...p.dailyCaps, [k]: v } });
+  const total = full ? accounts.value.filter((a) => a.followsMe).length : 0;
+  const day = perDay(p, type);
+  return (
+    <div class="speed">
+      <Segmented label="Remove and unfollow speed" value={p.preset} onChange={(v) => save(withActionPreset(p, v))} options={SPEEDS} />
+      <p class="explain" aria-live="polite">
+        {pacingSummary(p, type)}
+        {total > 0 && day > 0 && <> At that pace, {fmtCount(total)} followers would take about {Math.ceil(total / day)} days.</>}
+      </p>
+      <FastNote preset={p.preset} what="your account" />
+      {(full || p.preset === 'custom') && (
+        <>
+          <div class="grid2">
+            <NumField label="Shortest gap" suffix="s" min={10} max={3600} value={p.minDelaySec} onChange={(lo) => gap({ lo })} />
+            <NumField label="Longest gap" suffix="s" min={10} max={7200} value={p.maxDelaySec} onChange={(hi) => gap({ hi })} />
+            <NumField label="Break after" suffix="actions" min={1} max={500} value={p.batchSize} onChange={(batchSize) => edit({ batchSize })} />
+            <NumField label="Break length" suffix="min" min={0} max={600} value={p.batchPauseMin} onChange={(batchPauseMin) => edit({ batchPauseMin })} />
+          </div>
+          <h3 class="subhead">Daily limits</h3>
+          <div class="grid3">
+            <NumField label="Removals" min={0} max={1000} value={p.dailyCaps.remove_follower} onChange={cap('remove_follower')} />
+            <NumField label="Unfollows" min={0} max={1000} value={p.dailyCaps.unfollow} onChange={cap('unfollow')} />
+            <NumField label="Blocks" min={0} max={1000} value={p.dailyCaps.block} onChange={cap('block')} />
+          </div>
+          <Toggle
+            label="Only during active hours"
+            hint="Real people sleep. Actions wait outside these hours."
+            checked={!!p.activeHours}
+            onChange={(on) => edit({ activeHours: on ? { start: 8, end: 24 } : null })}
+          />
+          {p.activeHours && (
+            <div class="grid2">
+              <NumField label="From" suffix=":00" min={0} max={23} value={p.activeHours.start} onChange={(start) => edit({ activeHours: { ...p.activeHours!, start } })} />
+              <NumField label="Until" suffix=":00" min={1} max={24} value={p.activeHours.end} onChange={(end) => edit({ activeHours: { ...p.activeHours!, end } })} />
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Speed of the scan, above all the deep check. */
+export function DeepSpeed({ full }: { full?: boolean }) {
+  const p = settings.value.pacing;
+  const preset = deepPresetOf(p);
+  const edit = (patch: Partial<PacingSettings>) => save({ ...p, ...patch, profilePreset: 'custom' });
+  const left = scan.value.profileQueue.length;
+  return (
+    <div class="speed">
+      <Segmented label="Deep check speed" value={preset} onChange={(v) => save(withDeepPreset(p, v))} options={SPEEDS} />
+      <p class="explain" aria-live="polite">
+        {deepSummary(p)}
+        {left > 0 && <> The {fmtCount(left)} still waiting take up to {fmtDuration(deepDuration(left, p))}.</>}
+      </p>
+      <FastNote preset={preset} what="the scan" />
+      {(full || preset === 'custom') && (
+        <div class="grid3">
+          <NumField label="Shortest gap" suffix="s" min={1} max={600} value={p.profileDelaySec[0]} onChange={(lo) => edit({ profileDelaySec: setRange(p.profileDelaySec, { lo }) })} />
+          <NumField label="Longest gap" suffix="s" min={1} max={1200} value={p.profileDelaySec[1]} onChange={(hi) => edit({ profileDelaySec: setRange(p.profileDelaySec, { hi }) })} />
+          <NumField label="Requests a day" min={50} max={10000} value={p.profileDailyCap} onChange={(profileDailyCap) => edit({ profileDailyCap })} />
+        </div>
+      )}
+    </div>
+  );
+}

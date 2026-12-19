@@ -8,6 +8,7 @@ import { Icon } from '../icons';
 import { ACTION_PAST, RUN_TITLE, cap, fmtTime, roughDuration, runState, type Tone } from '../model';
 import { activeRun, attempt, historyRun, liveLog, nowTick, route, runs, runsLoaded, settings, svc, toast } from '../state';
 import { KeepOpenBanner } from './shared';
+import { ActionSpeed } from './speed';
 
 export const STATUS_TONE: Record<QueueItem['status'], Tone> = {
   pending: 'neutral',
@@ -54,16 +55,17 @@ function useRecent(run: Run): QueueItem[] {
 function useEta(run: Run): number | null {
   const left = Math.max(0, run.total - run.done - run.failed - run.skipped);
   const [ms, setMs] = useState<number | null>(null);
+  const { pacing } = settings.value;
   useEffect(() => {
     let live = true;
     Promise.resolve()
       .then(() => estimateDuration(left, run.type))
-      .catch(() => roughDuration(left, settings.value.pacing, run.type))
+      .catch(() => roughDuration(left, pacing, run.type))
       .then((v) => live && setMs(v));
     return () => {
       live = false;
     };
-  }, [left, run.type]);
+  }, [left, run.type, pacing]);
   return ms;
 }
 
@@ -168,6 +170,10 @@ function CurrentRun({ run }: { run: Run }) {
             </button>
           )}
         </div>
+      </Card>
+
+      <Card title="Speed">
+        <ActionSpeed type={run.type} />
       </Card>
 
       <Card title="Live log">

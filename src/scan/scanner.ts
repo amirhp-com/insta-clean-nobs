@@ -81,6 +81,12 @@ export const backoffMs = (kind: IgError['kind'], hits: number): number => {
 const describe = (e: unknown): string | undefined =>
   e instanceof IgError ? `${e.status ?? 'No answer'}${e.path ? ` from ${e.path}` : ''}: ${e.message}` : undefined;
 
+/** gap before the last-post request, never longer than the gap between two profiles */
+export const lastPostGap = (p: PacingSettings): [number, number] => [
+  Math.min(p.scanDelayMs[0], p.profileDelaySec[0] * 1000),
+  Math.min(p.scanDelayMs[1], p.profileDelaySec[1] * 1000),
+];
+
 const order = (phases: ScanPhase[]): ScanPhase[] => SCAN_PHASES.filter((p) => phases.includes(p));
 
 /**
@@ -151,6 +157,22 @@ export class Scanner {
     void this.start(this.lastPhases ?? st.wanted ?? SCAN_PHASES);
   }
 
+  /** the speed settings changed: go on right away if only the old daily limit was holding the deep check */
+  async repace(): Promise<void> {
+    const st = this.loop && this.st ? this.st : await getScanState();
+    if (!st.resumeAt || st.phases.profiles.error !== 'daily_cap') return;
+    const { profileDailyCap } = (await getSettings()).pacing;
+    if ((await this.profileChecksToday()) >= profileDailyCap) return;
+    if (this.loop) {
+      this.waitCtrl?.abort();
+      return;
+    }
+    st.resumeAt = undefined;
+    st.phases.profiles.error = undefined;
+    await saveScanState(st);
+    bus.emit('scan:state', structuredClone(st));
+  }
+
   /** like pause; the saved cursors stay, so a later start or resume continues from them */
   stop(): void {
     this.lastPhases = null;
@@ -187,7 +209,8 @@ export class Scanner {
     if (prof.status !== 'done') {
       const left = prof.total === undefined ? 0 : state.profileQueue.length;
       // most profiles take a second request for the last post
-      const perProfile = ((pacing.profileDelaySec[0] + pacing.profileDelaySec[1]) / 2) * 1000 + 500 + perRequest;
+      const gap = lastPostGap(pacing);
+      const perProfile = ((pacing.profileDelaySec[0] + pacing.profileDelaySec[1]) / 2) * 1000 + 1000 + (gap[0] + gap[1]) / 2;
       let profMs = left * perProfile;
       const todayLeft = Math.max(0, pacing.profileDailyCap - (opts.profilesCheckedToday ?? 0));
       if (left > todayLeft && pacing.profileDailyCap > 0) {
@@ -605,7 +628,7 @@ export class Scanner {
           await this.ok();
           streak = [];
           if (info.postsVisible && info.posts > 0 && info.id === acc.id) {
-            await this.pace(signal);
+            await this.pace(signal, lastPostGap(settings.pacing));
             await this.countProfileCheck();
             try {
               info.lastPostAt = await this.api.lastPost(info.username);
@@ -659,8 +682,7 @@ export class Scanner {
     for (;;) {
       const cap = (await getSettings()).pacing.profileDailyCap;
       const t = this.now();
-      const rec = await kvGet<{ day: string; count: number }>(KV_PROFILE_DAY, { day: '', count: 0 });
-      const used = rec.day === localDay(t) ? rec.count : 0;
+      const used = await this.profileChecksToday();
       if (used < cap) return;
       const ps = this.st.phases.profiles;
       this.st.resumeAt = nextLocalMidnight(t);
@@ -679,6 +701,11 @@ export class Scanner {
     }
   }
 
+  private async profileChecksToday(): Promise<number> {
+    const rec = await kvGet<{ day: string; count: number }>(KV_PROFILE_DAY, { day: '', count: 0 });
+    return rec.day === localDay(this.now()) ? rec.count : 0;
+  }
+
   private async countProfileCheck(): Promise<void> {
     const today = localDay(this.now());
     const rec = await kvGet<{ day: string; count: number }>(KV_PROFILE_DAY, { day: '', count: 0 });
@@ -688,10 +715,10 @@ export class Scanner {
   // ---- helpers ----
 
   /** wait before a request: random gap, plus a long break every few dozen requests */
-  private async pace(signal: AbortSignal): Promise<void> {
+  private async pace(signal: AbortSignal, gap?: [number, number]): Promise<void> {
     this.guard(signal);
     if (this.requests++ === 0) return;
-    const [a, b] = (await getSettings()).pacing.scanDelayMs;
+    const [a, b] = gap ?? (await getSettings()).pacing.scanDelayMs;
     await this.sleepFn(rand(a, b, this.random), signal);
     if (this.longPause.every > 0 && this.requests % this.longPause.every === 0) {
       await this.sleepFn(rand(this.longPause.ms[0], this.longPause.ms[1], this.random), signal);

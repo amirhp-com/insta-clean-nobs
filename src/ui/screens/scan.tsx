@@ -2,9 +2,10 @@ import type { ScanPhase, ScanPhaseState } from '../../types';
 import { fmtCount, fmtDate, fmtDuration } from '../../util';
 import { Bar, Card, Countdown } from '../components';
 import { Icon } from '../icons';
-import { fmtClock } from '../model';
-import { accounts, attempt, nowTick, route, scan, scannerLive, scanRunning, svc } from '../state';
+import { deepDuration, fmtClock } from '../model';
+import { accounts, attempt, nowTick, route, scan, scannerLive, scanRunning, settings, svc } from '../state';
 import { KeepOpenBanner } from './shared';
+import { DeepSpeed } from './speed';
 
 const PHASES: { id: ScanPhase; title: string; desc: string }[] = [
   { id: 'followers', title: 'Followers', desc: 'Everyone who follows you, newest first.' },
@@ -31,6 +32,7 @@ function expected(id: ScanPhase): number | undefined {
 
 function eta(p: ScanPhaseState, total?: number): number | undefined {
   if (p.status !== 'running' || !p.startedAt || !total || p.fetched <= 0 || p.fetched >= total) return undefined;
+  if (p.phase === 'profiles') return deepDuration(total - p.fetched, settings.value.pacing);
   const rate = p.fetched / Math.max(1, nowTick.value - p.startedAt);
   return (total - p.fetched) / rate;
 }
@@ -197,6 +199,10 @@ export function ScanScreen() {
               </>
             )}
           </div>
+        </Card>
+
+        <Card title="Deep check speed">
+          <DeepSpeed />
         </Card>
 
         {accounts.value.length > 0 && !running && (

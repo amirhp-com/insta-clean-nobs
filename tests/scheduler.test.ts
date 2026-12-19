@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PACING_PRESETS } from '../src/defaults';
 import { bus, type AppEvents } from '../src/events';
-import { AppDB, db, kvGet, saveSettings, setDb, upsertAccounts } from '../src/store/db';
+import { AppDB, db, kvGet, kvSet, saveSettings, setDb, upsertAccounts } from '../src/store/db';
 import { exportJournal, itemsByStatus, listRuns, runSummary } from '../src/queue/journal';
 import { DAY, HOUR, MINUTE, dayKey } from '../src/queue/pacer';
 import {
@@ -219,6 +219,33 @@ describe('Scheduler', () => {
     expect(calls[2].at).toBeLessThanOrEqual(midnight + 30 * MINUTE + 2000);
     expect(alerts.filter((a) => a.title === 'Daily limit reached' && a.level === 'info')).toHaveLength(2);
     expect((await db.runs.get(run.id))!.done).toBe(5);
+  });
+
+  it('applies a new speed to the wait it is in, but never shortens a cooldown', async () => {
+    const clock = fakeClock();
+    const { api } = fakeApi(clock);
+    const s = make(api, clock);
+    const run = await s.createRun('remove_follower', targets('a', 'b'));
+    const nextAt = async () => (await kvGet<{ nextAt?: number }>('scheduler', {})).nextAt;
+
+    await kvSet('scheduler', { nextAt: clock.t + 3_600_000, hold: 'break' });
+    await s.repace();
+    expect(await nextAt()).toBeLessThanOrEqual(clock.t + 1.2 * MINUTE);
+
+    const midnight = clock.t + 10 * 3_600_000;
+    await kvSet(`daily:${dayKey(clock.t)}`, { remove_follower: 150 });
+    await kvSet('scheduler', { nextAt: midnight, hold: 'cap' });
+    await saveSettings({ pacing: pacing({ dailyCaps: { ...pacing().dailyCaps, remove_follower: 150 } }) });
+    await s.repace();
+    expect(await nextAt()).toBe(midnight);
+    await saveSettings({ pacing: pacing() });
+    await s.repace();
+    expect(await nextAt()).toBeLessThanOrEqual(clock.t + 2000);
+
+    await kvSet('scheduler', { nextAt: midnight });
+    await s.repace();
+    expect(await nextAt()).toBe(midnight);
+    expect((await db.runs.get(run.id))!.done).toBe(0);
   });
 
   it('waits for the active hours window', async () => {

@@ -16,6 +16,7 @@ import {
   fmtMonth,
   isGone,
   isProtected,
+  profileStats,
   roughDuration,
   scoreOf,
   tabCounts,
@@ -26,8 +27,23 @@ import {
 } from '../model';
 import { accounts, accountsLoaded, attempt, loadRuns, patchAccount, route, scores, settings, svc, toast } from '../state';
 import { VirtualList } from '../vlist';
+import { ActionSpeed } from './speed';
 
-export const ROW_H = 132;
+/** same breakpoint as `.arow` in styles.css: wide rows put the numbers in columns, narrow ones stack them */
+const WIDE = '(min-width: 760px)';
+const ROW_H = { wide: 120, narrow: 178 };
+
+function useRowHeight(): number {
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
+  useEffect(() => {
+    const m = matchMedia(WIDE);
+    const on = () => setWide(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return wide ? ROW_H.wide : ROW_H.narrow;
+}
 
 const tab = signal<TabId>('ghosts');
 const text = signal('');
@@ -99,23 +115,54 @@ function since(a: Account, t: TabId): string {
   return '';
 }
 
-function stats(a: Account): string {
-  if (isGone(a)) return 'Account gone or deactivated';
-  const p = a.profile;
-  if (!p) return a.isPrivate ? 'Private · not checked yet' : 'Not checked yet';
-  const parts = [`${fmtCount(p.followers)} followers`, `${fmtCount(p.following)} following`, `${fmtCount(p.posts)} posts`];
-  if (!p.postsVisible) parts.push('posts hidden');
-  else if (p.lastPostAt) parts.push(`last post ${fmtMonth(p.lastPostAt)}`);
-  return parts.join(' · ');
+/** reasons the number columns already show */
+const IN_STATS = new Set(['no_posts', 'few_posts', 'lopsided', 'stale', 'gone']);
+
+function Stats({ a }: { a: Account }) {
+  const list = profileStats(a);
+  if (!list)
+    return (
+      <div class="arow__stats arow__stats--none">{isGone(a) ? 'Account gone or deactivated' : a.isPrivate ? 'Private · not checked yet' : 'Not checked yet'}</div>
+    );
+  return (
+    <dl class="arow__stats">
+      {list.map((x) => (
+        <div class={x.bad ? 'stat is-bad' : 'stat'} title={x.title}>
+          <dt>{x.label}</dt>
+          <dd class="tabnum">{x.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
-export function ReviewRow({ a, r, t, checked, threshold, onToggle }: { a: Account; r: ScoreResult; t: TabId; checked: boolean; threshold: number; onToggle: (id: string) => void }) {
+interface RowProps {
+  a: Account;
+  r: ScoreResult;
+  t: TabId;
+  checked: boolean;
+  threshold: number;
+  onToggle: (id: string) => void;
+  /** every second row gets the stripe */
+  alt?: boolean;
+}
+
+export function ReviewRow({ a, r, t, checked, threshold, onToggle, alt }: RowProps) {
   const prot = isProtected(a, r);
   const sub = since(a, t);
   const rel = FOLLOWING_TABS.includes(t) ? (a.followsMe ? 'Follows you' : '') : a.iFollow ? 'You follow' : '';
-  const chips = r.reasons.filter((x) => x.weight > 0);
+  const signs = r.reasons.filter((x) => x.weight > 0);
+  const chips = signs.filter((x) => !IN_STATS.has(x.code));
+  const href = `https://www.instagram.com/${encodeURIComponent(a.username)}/`;
+  const cls = ['arow', alt && 'is-alt', checked && 'is-checked', prot && 'is-locked'].filter(Boolean).join(' ');
   return (
-    <div class={checked ? 'arow is-checked' : 'arow'}>
+    <div
+      class={cls}
+      onClick={(e) => {
+        // links and buttons inside the row do their own thing
+        if (!prot && !(e.target as Element).closest('a, button')) onToggle(a.id);
+      }}
+    >
       <button
         type="button"
         role="checkbox"
@@ -123,14 +170,17 @@ export function ReviewRow({ a, r, t, checked, threshold, onToggle }: { a: Accoun
         aria-checked={checked}
         aria-disabled={prot}
         aria-label={prot ? `@${a.username} is protected` : `Select @${a.username}`}
+        title={prot ? 'Protected. Press Override to select it.' : undefined}
         onClick={() => !prot && onToggle(a.id)}
       >
         <span class="check__box">{prot ? <Icon name="lock" size={14} /> : checked && <Icon name="check" size={14} />}</span>
       </button>
-      <Avatar url={a.picUrl} username={a.username} fullName={a.fullName} noPic={a.defaultPic} size={44} />
-      <div class="arow__main">
+      <a class="arow__pic" href={href} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true" title={`Open @${a.username} in a new tab`}>
+        <Avatar url={a.picUrl} username={a.username} fullName={a.fullName} noPic={a.defaultPic} size={44} />
+      </a>
+      <div class="arow__head">
         <div class="arow__l1">
-          <a class="uname" href={`https://www.instagram.com/${encodeURIComponent(a.username)}/`} target="_blank" rel="noopener noreferrer">
+          <a class="uname" href={href} target="_blank" rel="noopener noreferrer">
             @{a.username}
           </a>
           {a.isVerified && (
@@ -141,12 +191,21 @@ export function ReviewRow({ a, r, t, checked, threshold, onToggle }: { a: Accoun
           {rel && <span class="rel">{rel}</span>}
         </div>
         <div class="arow__l2">
-          {a.fullName && <span class="fname">{a.fullName}</span>}
+          {a.fullName && (
+            <a class="fname" href={href} target="_blank" rel="noopener noreferrer" tabIndex={-1}>
+              {a.fullName}
+            </a>
+          )}
           {sub && <span class="sub">{sub}</span>}
         </div>
-        <div class="arow__l3">{stats(a)}</div>
+      </div>
+      <Stats a={a} />
+      <div class="arow__foot">
         <div class="chips" aria-label="Reasons">
-          {chips.length ? chips.map((c) => <span class="chip">{c.label}</span>) : <span class="chip chip--quiet">No ghost signals</span>}
+          {chips.map((c) => (
+            <span class="chip">{c.label}</span>
+          ))}
+          {!signs.length && <span class="chip chip--quiet">No ghost signals</span>}
         </div>
         <div class="arow__l5">
           <Interactions a={a} />
@@ -275,7 +334,7 @@ function ConfirmSheet({ type, onClose }: { type: MainAction; onClose: () => void
     return () => {
       live = false;
     };
-  }, [targets.length, type]);
+  }, [targets.length, type, settings.value.pacing]);
 
   const noun = type === 'remove_follower' ? (targets.length === 1 ? 'follower' : 'followers') : targets.length === 1 ? 'account' : 'accounts';
   const confirm = async () => {
@@ -334,6 +393,10 @@ function ConfirmSheet({ type, onClose }: { type: MainAction; onClose: () => void
         onChange={setDry}
         hint={dry ? 'Goes through the list at the real pace but changes nothing on Instagram.' : 'Real actions on your account.'}
       />
+      <div class="field">
+        <span class="field__label">Speed</span>
+        <ActionSpeed type={type} />
+      </div>
       <p class="note note--warn">
         <Icon name="undo" size={16} />
         {meta.undoNote}
@@ -352,6 +415,7 @@ export function ReviewScreen() {
     return () => clearTimeout(t);
   }, [draft]);
 
+  const rowH = useRowHeight();
   const list = filtered.value;
   const sel = selected.value;
   const s = scores.value;
@@ -361,7 +425,7 @@ export function ReviewScreen() {
   const c = counts.value;
 
   let body;
-  if (!accountsLoaded.value) body = <SkeletonRows count={7} height={ROW_H} />;
+  if (!accountsLoaded.value) body = <SkeletonRows count={7} height={rowH} />;
   else if (!all.length)
     body = (
       <Empty
@@ -407,12 +471,12 @@ export function ReviewScreen() {
     body = (
       <VirtualList
         items={list}
-        rowHeight={ROW_H}
+        rowHeight={rowH}
         label={TABS.find((x) => x.id === tab.value)!.label}
         getKey={(a) => a.id}
         resetKey={`${tab.value}|${text.value}|${sort.value}|${JSON.stringify(filters.value)}`}
         padEnd={sel.size ? 140 : 24}
-        render={(a) => <ReviewRow a={a} r={scoreOf(s, a.id)} t={tab.value} checked={sel.has(a.id)} threshold={threshold} onToggle={toggleSel} />}
+        render={(a, i) => <ReviewRow alt={i % 2 === 1} a={a} r={scoreOf(s, a.id)} t={tab.value} checked={sel.has(a.id)} threshold={threshold} onToggle={toggleSel} />}
       />
     );
 
