@@ -363,7 +363,7 @@ export class Scheduler {
         state.hold = 'gap';
         state.nextAt = t + actionDelayMs(pacing, this.random);
       } else {
-        const wait = state.hold === 'break' ? batchPauseMs(pacing, this.random) : actionDelayMs(pacing, this.random);
+        const wait = state.hold === 'break' && pacing.batchPauseMin > 0 ? batchPauseMs(pacing, this.random) : actionDelayMs(pacing, this.random);
         state.nextAt = Math.min(state.nextAt, t + wait);
       }
       await saveState(state);
@@ -600,8 +600,10 @@ export class Scheduler {
     state.sinceBatch += 1;
     if (!run.dryRun) state.sinceVerify += 1;
     let gap: number;
-    if (state.sinceBatch >= Math.max(1, pacing.batchSize)) {
-      state.sinceBatch = 0;
+    const full = state.sinceBatch >= Math.max(1, pacing.batchSize);
+    if (full) state.sinceBatch = 0;
+    // a break of 0 minutes means no breaks, the normal gap still applies
+    if (full && pacing.batchPauseMin > 0) {
       state.hold = 'break';
       gap = batchPauseMs(pacing, this.random);
     } else {

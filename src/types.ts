@@ -149,7 +149,7 @@ export interface Run {
   skipped: number;
 }
 
-export type PacingPreset = 'safe' | 'balanced' | 'fast' | 'custom';
+export type PacingPreset = 'safe' | 'balanced' | 'fast' | 'max' | 'custom';
 
 export interface PacingSettings {
   preset: PacingPreset;

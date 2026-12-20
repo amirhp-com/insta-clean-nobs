@@ -221,6 +221,18 @@ describe('Scheduler', () => {
     expect((await db.runs.get(run.id))!.done).toBe(5);
   });
 
+  it('takes no breaks when the break length is 0, and keeps the normal gap', async () => {
+    await saveSettings({ pacing: pacing({ batchSize: 1, batchPauseMin: 0 }) });
+    const clock = fakeClock();
+    const { api, calls } = fakeApi(clock);
+    const s = make(api, clock);
+    await s.createRun('remove_follower', targets('a', 'b', 'c'));
+    await runToIdle(s);
+    const gaps = calls.slice(1).map((c, i) => c.at - calls[i].at);
+    for (const g of gaps) expect(g).toBeGreaterThanOrEqual(1000);
+    for (const g of gaps) expect(g).toBeLessThan(2100);
+  });
+
   it('applies a new speed to the wait it is in, but never shortens a cooldown', async () => {
     const clock = fakeClock();
     const { api } = fakeApi(clock);

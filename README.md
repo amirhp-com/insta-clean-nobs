@@ -35,7 +35,7 @@ The extension zip: Chrome or Edge, open `chrome://extensions`, turn on Developer
 
 1. **Scan.** Fetches your followers and following once and caches them. Then it reads engagement: who liked or commented on your recent posts, who viewed your stories, who you message. Only accounts that still look suspicious get a deep profile check (posts, followers and following, last post).
 2. **Review.** Each account gets a ghost score with reason chips. Mutuals, verified accounts, engaged accounts, DM contacts and your keep-list are protected. You filter, search and tick who goes; clicking a row ticks it, clicking the picture or name opens the profile in a new tab.
-3. **Clean on a schedule.** Pick a speed (Safe, Balanced, Fast or your own numbers), one for removing and unfollowing and one for the deep check, and change it at any time. Removals run with random gaps, batch pauses, daily caps and active hours. The queue pauses itself when Instagram pushes back, checks for silent blocks, supports a dry run and resumes after a page reload. The final report (HTML or CSV) has an undo per account.
+3. **Clean on a schedule.** Pick a speed (Safe, Balanced, Fast, Max or your own numbers), one for removing and unfollowing and one for the deep check, and change it at any time. Removals run with random gaps, batch pauses, daily caps and active hours. The queue pauses itself when Instagram pushes back, checks for silent blocks, supports a dry run and resumes after a page reload. The final report (HTML or CSV) has an undo per account.
 
 Extras: a Telegram bot (live progress message, `/status` `/pause` `/resume` `/stop` `/list`, final report file), browser notifications, a Meta "Download your information" import for exact follower-since dates, and a JSON backup.
 

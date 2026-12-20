@@ -51,6 +51,21 @@ export const PACING_PRESETS: Record<Exclude<PacingPreset, 'custom'>, PacingSetti
     profileDailyCap: 4000,
     verifyEvery: 20,
   },
+  // about 10K a day: one every 8 s around the clock, requests and checks included
+  max: {
+    preset: 'max',
+    minDelaySec: 4,
+    maxDelaySec: 8,
+    batchSize: 500,
+    batchPauseMin: 0,
+    dailyCaps: caps(10_000),
+    activeHours: null,
+    scanDelayMs: [1000, 2500],
+    profilePreset: 'fast',
+    profileDelaySec: [2, 5],
+    profileDailyCap: 4000,
+    verifyEvery: 20,
+  },
 };
 
 export const DEFAULT_SETTINGS: Settings = {

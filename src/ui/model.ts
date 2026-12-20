@@ -177,7 +177,8 @@ export const UNDO: Record<ActionType, { label: string; note: string }> = {
 
 // Pacing
 
-const avgDelay = (p: PacingSettings): number => (p.minDelaySec + p.maxDelaySec) / 2;
+/** gap plus the request itself and its share of the check every `verifyEvery` actions */
+const avgDelay = (p: PacingSettings): number => (p.minDelaySec + p.maxDelaySec) / 2 + 1.5 + (p.verifyEvery > 0 ? 10 / p.verifyEvery : 0);
 const windowHours = (p: PacingSettings): number => {
   if (!p.activeHours) return 24;
   const h = p.activeHours.end - p.activeHours.start;
@@ -203,6 +204,8 @@ export function roughDuration(count: number, p: PacingSettings, type: ActionType
 
 const minutes = (sec: number): string => (sec < 90 ? `${Math.round(sec)} s` : `${Math.round((sec / 60) * 10) / 10} min`);
 
+const span = (a: number, b: number): string => (a === b ? minutes(a) : `${minutes(a)}–${minutes(b)}`);
+
 const ACTION_NOUN: Record<ActionType, string> = {
   remove_follower: 'removals',
   unfollow: 'unfollows',
@@ -215,8 +218,11 @@ export const SPEEDS: { value: PacingPreset; label: string }[] = [
   { value: 'safe', label: 'Safe' },
   { value: 'balanced', label: 'Balanced' },
   { value: 'fast', label: 'Fast' },
+  { value: 'max', label: 'Max' },
   { value: 'custom', label: 'Custom' },
 ];
+/** the deep check stops at Fast */
+export const DEEP_SPEEDS = SPEEDS.filter((s) => s.value !== 'max');
 
 /** change the speed of removals and unfollows; the scan keeps its own */
 export function withActionPreset(p: PacingSettings, preset: PacingPreset): PacingSettings {
@@ -270,7 +276,7 @@ export function deepDuration(left: number, p: PacingSettings): number {
 export function deepSummary(p: PacingSettings): string {
   const [lo, hi] = deepPerDay(p);
   const n = lo === hi ? fmtCount(lo) : `${fmtCount(lo)} to ${fmtCount(hi)}`;
-  return `About ${n} accounts a day: one every ${minutes(p.profileDelaySec[0])}–${minutes(p.profileDelaySec[1])}, up to ${p.profileDailyCap.toLocaleString('en-US')} requests a day. Each account takes one or two requests.`;
+  return `About ${n} accounts a day: one every ${span(...p.profileDelaySec)}, up to ${p.profileDailyCap.toLocaleString('en-US')} requests a day. Each account takes one or two requests.`;
 }
 
 /** "12 days ago", "5 mo ago", "3 yr ago" */
@@ -313,7 +319,7 @@ export function pacingSummary(p: PacingSettings, type: ActionType = 'remove_foll
   const day = perDay(p, type);
   const end = p.activeHours && p.activeHours.end % 24 === 0 ? 'midnight' : `${pad(p.activeHours?.end ?? 0)}:00`;
   const hours = p.activeHours ? `between ${pad(p.activeHours.start)}:00 and ${end}` : 'around the clock';
-  return `About ${day} ${ACTION_NOUN[type]} a day: one every ${minutes(p.minDelaySec)}–${minutes(p.maxDelaySec)}, a ${p.batchPauseMin} min break after every ${p.batchSize}, ${hours}.`;
+  return `About ${day} ${ACTION_NOUN[type]} a day: one every ${span(p.minDelaySec, p.maxDelaySec)}, ${p.batchPauseMin > 0 ? `a ${p.batchPauseMin} min break after every ${p.batchSize}` : 'no breaks'}, ${hours}.`;
 }
 
 // Time
@@ -349,6 +355,13 @@ export function waitText(resumeAt: number, now: number): string {
   return `Cooling down, ${fmtCountdown(left)} left`;
 }
 
+/** the app's own gap or break, as opposed to a cooldown Instagram asked for */
+const gapText = (resumeAt: number, now: number): string => {
+  const left = resumeAt - now;
+  if (left > LONG_WAIT) return `Waiting until ${fmtClock(resumeAt)}`;
+  return left > 5 * 60000 ? `On a break, ${fmtCountdown(left)} left` : `Running, next one in ${fmtCountdown(left)}`;
+};
+
 export function runState(run: Run, now: number): { text: string; detail?: string; tone: Tone } {
   const waiting = run.resumeAt && run.resumeAt > now;
   switch (run.status) {
@@ -359,7 +372,7 @@ export function runState(run: Run, now: number): { text: string; detail?: string
       if (waiting) return { text: waitText(run.resumeAt!, now), detail: run.pauseReason, tone: 'warn' };
       return { text: 'Paused', detail: run.pauseReason || 'By you', tone: 'warn' };
     case 'running':
-      if (waiting) return { text: waitText(run.resumeAt!, now), detail: run.pauseReason, tone: 'warn' };
+      if (waiting) return { text: gapText(run.resumeAt!, now), detail: run.pauseReason, tone: 'accent' };
       return { text: 'Running', tone: 'accent' };
   }
 }

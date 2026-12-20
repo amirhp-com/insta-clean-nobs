@@ -3,7 +3,7 @@ import type { ActionType, PacingPreset, PacingSettings } from '../../types';
 import { fmtDuration } from '../../util';
 import { Num, NumField, Segmented, Toggle } from '../components';
 import { Icon } from '../icons';
-import { SPEEDS, deepDuration, deepPresetOf, deepSummary, pacingSummary, perDay, setRange, withActionPreset, withDeepPreset } from '../model';
+import { DEEP_SPEEDS, SPEEDS, deepDuration, deepPresetOf, deepSummary, pacingSummary, perDay, setRange, withActionPreset, withDeepPreset } from '../model';
 import { accounts, scan, settings, updateSettings } from '../state';
 
 const save = (pacing: PacingSettings) => void updateSettings({ pacing });
@@ -36,20 +36,28 @@ export function ActionSpeed({ full, type = 'remove_follower' }: { full?: boolean
         {pacingSummary(p, type)}
         {total > 0 && day > 0 && <> At that pace, <Num n={total} /> followers would take about {Math.ceil(total / day)} days.</>}
       </p>
-      <FastNote preset={p.preset} what="your account" />
+      {p.maxDelaySec < 20 ? (
+        <p class="note note--warn">
+          <Icon name="alert" size={16} />
+          At this speed Instagram may well block removals for hours or days, or limit your account. If it does, the app has to wait; going on would not work.
+        </p>
+      ) : (
+        <FastNote preset={p.preset} what="your account" />
+      )}
       {(full || p.preset === 'custom') && (
         <>
           <div class="grid2">
-            <NumField label="Shortest gap" suffix="s" min={10} max={3600} value={p.minDelaySec} onChange={(lo) => gap({ lo })} />
-            <NumField label="Longest gap" suffix="s" min={10} max={7200} value={p.maxDelaySec} onChange={(hi) => gap({ hi })} />
+            <NumField label="Shortest gap" suffix="s" min={2} max={3600} value={p.minDelaySec} onChange={(lo) => gap({ lo })} />
+            <NumField label="Longest gap" suffix="s" min={2} max={7200} value={p.maxDelaySec} onChange={(hi) => gap({ hi })} />
             <NumField label="Break after" suffix="actions" min={1} max={500} value={p.batchSize} onChange={(batchSize) => edit({ batchSize })} />
             <NumField label="Break length" suffix="min" min={0} max={600} value={p.batchPauseMin} onChange={(batchPauseMin) => edit({ batchPauseMin })} />
           </div>
+          <p class="explain">Set Break length to 0 for no breaks.</p>
           <h3 class="subhead">Daily limits</h3>
           <div class="grid3">
-            <NumField label="Removals" min={0} max={1000} value={p.dailyCaps.remove_follower} onChange={cap('remove_follower')} />
-            <NumField label="Unfollows" min={0} max={1000} value={p.dailyCaps.unfollow} onChange={cap('unfollow')} />
-            <NumField label="Blocks" min={0} max={1000} value={p.dailyCaps.block} onChange={cap('block')} />
+            <NumField label="Removals" min={0} max={10000} value={p.dailyCaps.remove_follower} onChange={cap('remove_follower')} />
+            <NumField label="Unfollows" min={0} max={10000} value={p.dailyCaps.unfollow} onChange={cap('unfollow')} />
+            <NumField label="Blocks" min={0} max={10000} value={p.dailyCaps.block} onChange={cap('block')} />
           </div>
           <Toggle
             label="Only during active hours"
@@ -77,7 +85,7 @@ export function DeepSpeed({ full }: { full?: boolean }) {
   const left = scan.value.profileQueue.length;
   return (
     <div class="speed">
-      <Segmented label="Deep check speed" value={preset} onChange={(v) => save(withDeepPreset(p, v))} options={SPEEDS} />
+      <Segmented label="Deep check speed" value={preset} onChange={(v) => save(withDeepPreset(p, v))} options={DEEP_SPEEDS} />
       <p class="explain" aria-live="polite">
         {deepSummary(p)}
         {left > 0 && <> The <Num n={left} /> still waiting take up to {fmtDuration(deepDuration(left, p))}.</>}

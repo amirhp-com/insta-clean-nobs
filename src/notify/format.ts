@@ -52,7 +52,7 @@ function stateText(r: Run, now: number): string {
     const until = waiting ? ` until ${hhmm(r.resumeAt!)}` : '';
     return `paused${until}${r.pauseReason ? `: ${r.pauseReason}` : ''}`;
   }
-  if (waiting) return `waiting until ${hhmm(r.resumeAt!)} (${r.pauseReason ?? 'daily cap or cooldown'})`;
+  if (waiting && r.resumeAt! - now > 5 * 60_000) return `waiting until ${hhmm(r.resumeAt!)} (${r.pauseReason ?? 'break, daily cap or active hours'})`;
   return 'running';
 }
 

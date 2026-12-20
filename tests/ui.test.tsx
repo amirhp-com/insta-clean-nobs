@@ -89,6 +89,10 @@ describe('pacing and state text', () => {
     expect(pacingSummary(PACING_PRESETS.safe)).toMatch(/^About 150 removals a day/);
   });
 
+  it('reaches about 10K a day at Max', () => {
+    expect(perDay(PACING_PRESETS.max)).toBe(10_000);
+  });
+
   it('keeps the two speeds apart', () => {
     const fast = withActionPreset(PACING_PRESETS.safe, 'fast');
     expect(fast).toMatchObject({ preset: 'fast', minDelaySec: 20, profileDelaySec: [8, 20], profileDailyCap: 1200 });
@@ -120,6 +124,9 @@ describe('pacing and state text', () => {
     const base: Run = { id: 'r', createdAt: 0, type: 'unfollow', isUndo: false, status: 'paused', dryRun: false, total: 10, done: 1, failed: 0, skipped: 0 };
     expect(runState({ ...base, resumeAt: 1000 + 23 * 60000 + 10000 }, 1000).text).toBe('Cooling down, 23:10 left');
     expect(runState({ ...base, resumeAt: 1000 + 10 * 3600000 }, 1000).text).toMatch(/^Waiting until \d\d:\d\d$/);
+    const running = { ...base, status: 'running' as const };
+    expect(runState({ ...running, resumeAt: 11000 }, 1000)).toMatchObject({ text: 'Running, next one in 0:10', tone: 'accent' });
+    expect(runState({ ...running, resumeAt: 1000 + 20 * 60000 }, 1000).text).toBe('On a break, 20:00 left');
     expect(runState({ ...base, pauseReason: 'checkpoint' }, 1000)).toMatchObject({ text: 'Paused', detail: 'checkpoint' });
   });
 

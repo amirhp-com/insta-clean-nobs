@@ -1,14 +1,58 @@
 export const now = (): number => Date.now();
 
+/**
+ * Browsers hold back timers in a background tab, down to once a minute. Timers in a worker keep their time,
+ * so long waits run on both and the first one wins. Where a worker is not allowed the normal timer is left.
+ */
+let clock: Worker | null | undefined;
+const rings = new Map<number, () => void>();
+let ringId = 0;
+
+const workerClock = (): Worker | null => {
+  if (clock !== undefined) return clock;
+  clock = null;
+  try {
+    const src = 'const t={};onmessage=({data:[i,ms]})=>{clearTimeout(t[i]);delete t[i];if(ms>=0)t[i]=setTimeout(()=>{delete t[i];postMessage(i)},ms)}';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const w = new Worker(url);
+    w.onmessage = (e: MessageEvent<number>) => rings.get(e.data)?.();
+    w.onerror = () => (clock = null);
+    clock = w;
+  } catch {
+    // blocked by the page or not supported
+  }
+  return clock;
+};
+
+/** setTimeout that stays on time in a background tab; returns the cancel function */
+const after = (ms: number, fn: () => void): (() => void) => {
+  const w = ms >= 1000 ? workerClock() : null;
+  const id = ++ringId;
+  const cancel = (): void => {
+    clearTimeout(t);
+    if (rings.delete(id)) w?.postMessage([id, -1]);
+  };
+  const ring = (): void => {
+    cancel();
+    fn();
+  };
+  const t = setTimeout(ring, ms);
+  if (w) {
+    rings.set(id, ring);
+    w.postMessage([id, ms]);
+  }
+  return cancel;
+};
+
 export const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
-    const t = setTimeout(() => {
+    const cancel = after(Math.max(0, ms), () => {
       signal?.removeEventListener('abort', onAbort);
       resolve();
-    }, Math.max(0, ms));
+    });
     const onAbort = () => {
-      clearTimeout(t);
+      cancel();
       reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
