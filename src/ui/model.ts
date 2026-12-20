@@ -26,31 +26,79 @@ export const SORTS: { id: SortId; label: string }[] = [
 ];
 
 export interface Filters {
-  noPosts: boolean;
+  botName: boolean;
+  noName: boolean;
   noPhoto: boolean;
+  noPosts: boolean;
   private: boolean;
   neverEngaged: boolean;
   gone: boolean;
+  /** number limits, null = no limit; they only match accounts whose profile was read */
+  followersMin: number | null;
+  followersMax: number | null;
+  followingMin: number | null;
+  followingMax: number | null;
+  postsMax: number | null;
+  /** no post for at least this many years (never posted counts) */
+  quietYears: number | null;
   scoreMin: number;
   scoreMax: number;
   checked: 'any' | 'checked' | 'unchecked';
 }
 
 export const EMPTY_FILTERS: Filters = {
-  noPosts: false,
+  botName: false,
+  noName: false,
   noPhoto: false,
+  noPosts: false,
   private: false,
   neverEngaged: false,
   gone: false,
+  followersMin: null,
+  followersMax: null,
+  followingMin: null,
+  followingMax: null,
+  postsMax: null,
+  quietYears: null,
   scoreMin: 0,
   scoreMax: 100,
   checked: 'any',
 };
 
-export const activeFilterCount = (f: Filters): number =>
-  [f.noPosts, f.noPhoto, f.private, f.neverEngaged, f.gone].filter(Boolean).length +
-  (f.scoreMin > 0 || f.scoreMax < 100 ? 1 : 0) +
-  (f.checked !== 'any' ? 1 : 0);
+export const FLAG_FILTERS: { key: 'botName' | 'noName' | 'noPhoto' | 'noPosts' | 'private' | 'neverEngaged' | 'gone'; label: string }[] = [
+  { key: 'botName', label: 'Bot-like username' },
+  { key: 'noName', label: 'No name' },
+  { key: 'noPhoto', label: 'No photo' },
+  { key: 'noPosts', label: 'No posts' },
+  { key: 'private', label: 'Private' },
+  { key: 'neverEngaged', label: 'Never engaged' },
+  { key: 'gone', label: 'Gone' },
+];
+
+export type NumFilterKey = 'followersMin' | 'followersMax' | 'followingMin' | 'followingMax' | 'postsMax' | 'quietYears';
+export const NUM_FILTERS: Record<NumFilterKey, (n: number) => string> = {
+  followersMin: (n) => `${fmtCount(n)}+ followers`,
+  followersMax: (n) => `≤ ${fmtCount(n)} followers`,
+  followingMin: (n) => `Following ${fmtCount(n)}+`,
+  followingMax: (n) => `Following ≤ ${fmtCount(n)}`,
+  postsMax: (n) => `≤ ${fmtCount(n)} posts`,
+  quietYears: (n) => `No post in ${n}+ yr`,
+};
+
+/** one short label per active filter, for the chips above the list */
+export function activeFilterLabels(f: Filters): { label: string; clear: Partial<Filters> }[] {
+  const out: { label: string; clear: Partial<Filters> }[] = [];
+  for (const x of FLAG_FILTERS) if (f[x.key]) out.push({ label: x.label, clear: { [x.key]: false } });
+  for (const k of Object.keys(NUM_FILTERS) as NumFilterKey[]) {
+    const v = f[k];
+    if (v != null) out.push({ label: NUM_FILTERS[k](v), clear: { [k]: null } });
+  }
+  if (f.scoreMin > 0 || f.scoreMax < 100) out.push({ label: `Score ${f.scoreMin}–${f.scoreMax}`, clear: { scoreMin: 0, scoreMax: 100 } });
+  if (f.checked !== 'any') out.push({ label: f.checked === 'checked' ? 'Ticked only' : 'Not ticked', clear: { checked: 'any' } });
+  return out;
+}
+
+export const activeFilterCount = (f: Filters): number => activeFilterLabels(f).length;
 
 const NO_SCORE: ScoreResult = { score: 0, reasons: [], protections: [], suggested: false };
 export const scoreOf = (scores: Map<string, ScoreResult>, id: string): ScoreResult => scores.get(id) ?? NO_SCORE;
@@ -94,7 +142,26 @@ const BIG = Number.MAX_SAFE_INTEGER;
 const newestKey = (a: Account): number =>
   a.followedMeAt ? -a.followedMeAt : a.followerIndex ?? (a.iFollowedAt ? -a.iFollowedAt : a.followingIndex ?? BIG);
 
-export function filterAccounts(accounts: Account[], scores: Map<string, ScoreResult>, q: Query): Account[] {
+const YEAR_MS = 365.25 * 86400000;
+
+function numbersMatch(a: Account, f: Filters, now: number): boolean {
+  const { followersMin, followersMax, followingMin, followingMax, postsMax, quietYears } = f;
+  if (followersMin == null && followersMax == null && followingMin == null && followingMax == null && postsMax == null && quietYears == null) return true;
+  const p = a.profile;
+  if (!p || isGone(a)) return false;
+  if (followersMin != null && p.followers < followersMin) return false;
+  if (followersMax != null && p.followers > followersMax) return false;
+  if (followingMin != null && p.following < followingMin) return false;
+  if (followingMax != null && p.following > followingMax) return false;
+  if (postsMax != null && p.posts > postsMax) return false;
+  if (quietYears != null && p.posts > 0) {
+    // hidden or unread dates can't prove a quiet account
+    if (!p.postsVisible || !p.lastPostAt || now - p.lastPostAt < quietYears * YEAR_MS) return false;
+  }
+  return true;
+}
+
+export function filterAccounts(accounts: Account[], scores: Map<string, ScoreResult>, q: Query, now: number = Date.now()): Account[] {
   const text = q.text.trim().toLowerCase().replace(/^@/, '');
   const f = q.filters;
   const out: Account[] = [];
@@ -102,7 +169,10 @@ export function filterAccounts(accounts: Account[], scores: Map<string, ScoreRes
     const r = scoreOf(scores, a.id);
     if (!inTab(a, r, q.tab)) continue;
     if (text && !a.username.toLowerCase().includes(text) && !a.fullName.toLowerCase().includes(text)) continue;
+    if (f.botName && !r.reasons.some((x) => x.code === 'bot_name')) continue;
+    if (f.noName && a.fullName.trim()) continue;
     if (f.noPosts && a.profile?.posts !== 0) continue;
+    if (!numbersMatch(a, f, now)) continue;
     if (f.noPhoto && !a.defaultPic) continue;
     if (f.private && !a.isPrivate) continue;
     if (f.neverEngaged && interacted(a)) continue;
@@ -123,6 +193,90 @@ export function filterAccounts(accounts: Account[], scores: Map<string, ScoreRes
   };
   const c = cmp[q.sort];
   return out.sort((a, b) => c(a, b) || a.username.localeCompare(b.username));
+}
+
+// Groups
+
+export type GroupId = 'none' | 'score' | 'followers' | 'following' | 'posts' | 'lastPost';
+
+export const GROUPS: { id: GroupId; label: string }[] = [
+  { id: 'none', label: 'No groups' },
+  { id: 'score', label: 'Score' },
+  { id: 'followers', label: 'Followers' },
+  { id: 'following', label: 'Following' },
+  { id: 'posts', label: 'Posts' },
+  { id: 'lastPost', label: 'Last post' },
+];
+
+export interface Group {
+  key: string;
+  label: string;
+  items: Account[];
+}
+
+const NOT_CHECKED = 'Not checked yet';
+
+/** [lowest value of the bucket, label], highest bucket last */
+const COUNT_BUCKETS: [number, string][] = [
+  [0, '0–49'],
+  [50, '50–199'],
+  [200, '200–999'],
+  [1000, '1K–4.9K'],
+  [5000, '5K–49K'],
+  [50000, '50K+'],
+];
+const POST_BUCKETS: [number, string][] = [
+  [0, 'No posts'],
+  [1, '1–3 posts'],
+  [4, '4–20 posts'],
+  [21, '21–100 posts'],
+  [101, '100+ posts'],
+];
+
+const bucket = (n: number, list: [number, string][]): [number, string] => {
+  let hit = list[0];
+  for (const b of list) if (n >= b[0]) hit = b;
+  return hit;
+};
+
+/** group key and label for one account; keys sort in display order */
+function groupOf(a: Account, r: ScoreResult, by: GroupId, now: number): [string, string] {
+  if (by === 'score') {
+    const lo = Math.min(90, Math.floor(r.score / 10) * 10);
+    return [String(100 - lo).padStart(3, '0'), lo === 90 ? 'Score 90–100' : `Score ${lo}–${lo + 9}`];
+  }
+  const p = isGone(a) ? undefined : a.profile;
+  if (!p) return ['z', isGone(a) ? 'Gone or deactivated' : NOT_CHECKED];
+  if (by === 'followers' || by === 'following') {
+    const [lo, label] = bucket(by === 'followers' ? p.followers : p.following, COUNT_BUCKETS);
+    return [String(1e9 - lo).padStart(10, '0'), by === 'followers' ? `${label} followers` : `Following ${label}`];
+  }
+  if (by === 'posts') {
+    const [lo, label] = bucket(p.posts, POST_BUCKETS);
+    return [String(lo).padStart(6, '0'), label];
+  }
+  // lastPost: quietest first
+  if (p.posts === 0) return ['0', 'Never posted'];
+  if (!p.postsVisible) return ['x', 'Posts hidden (private)'];
+  if (!p.lastPostAt) return ['y', 'Last post unknown'];
+  const yrs = (now - p.lastPostAt) / YEAR_MS;
+  if (yrs >= 5) return ['1', 'No post in 5+ years'];
+  if (yrs >= 2) return ['2', 'Last post 2–5 years ago'];
+  if (yrs >= 1) return ['3', 'Last post 1–2 years ago'];
+  return ['4', 'Posted in the last year'];
+}
+
+/** split a filtered, sorted list into groups; the order inside each group stays as sorted */
+export function groupAccounts(list: Account[], scores: Map<string, ScoreResult>, by: GroupId, now: number = Date.now()): Group[] {
+  if (by === 'none') return [{ key: 'all', label: '', items: list }];
+  const map = new Map<string, Group>();
+  for (const a of list) {
+    const [key, label] = groupOf(a, scoreOf(scores, a.id), by, now);
+    let g = map.get(key);
+    if (!g) map.set(key, (g = { key, label, items: [] }));
+    g.items.push(a);
+  }
+  return [...map.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 /** Who an action can apply to: you can only remove a follower, only unfollow someone you follow. */

@@ -1,10 +1,11 @@
 // Windowed list with fixed row height: only the visible rows (plus a few) are in the DOM.
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 interface Props<T> {
   items: T[];
-  rowHeight: number;
+  /** fixed height, or one per item */
+  rowHeight: number | ((item: T, index: number) => number);
   render: (item: T, index: number) => ComponentChildren;
   getKey: (item: T) => string;
   /** when this changes the list jumps back to the top */
@@ -48,8 +49,25 @@ export function VirtualList<T>({ items, rowHeight, render, getKey, resetKey, ove
   }, [resetKey]);
 
   const n = items.length;
-  const start = Math.max(0, Math.floor(top / rowHeight) - overscan);
-  const end = Math.min(n, Math.ceil((top + height) / rowHeight) + overscan);
+  // offsets[i] = top of item i, offsets[n] = total height
+  const offsets = useMemo(() => {
+    const out = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) out[i + 1] = out[i] + (typeof rowHeight === 'number' ? rowHeight : rowHeight(items[i], i));
+    return out;
+  }, [items, rowHeight]);
+  /** first item whose bottom is below y */
+  const indexAt = (y: number): number => {
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (offsets[mid + 1] <= y) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const start = Math.max(0, indexAt(top) - overscan);
+  const end = Math.min(n, indexAt(top + height) + 1 + overscan);
   const rows: JSX.Element[] = [];
   for (let i = start; i < end; i++) {
     const it = items[i];
@@ -60,7 +78,7 @@ export function VirtualList<T>({ items, rowHeight, render, getKey, resetKey, ove
         role="listitem"
         aria-setsize={n}
         aria-posinset={i + 1}
-        style={{ transform: `translateY(${i * rowHeight}px)`, height: `${rowHeight}px` }}
+        style={{ transform: `translateY(${offsets[i]}px)`, height: `${offsets[i + 1] - offsets[i]}px` }}
       >
         {render(it, i)}
       </div>,
@@ -68,7 +86,7 @@ export function VirtualList<T>({ items, rowHeight, render, getKey, resetKey, ove
   }
   return (
     <div ref={ref} class={cls ? `vlist ${cls}` : 'vlist'} role="list" aria-label={label} tabIndex={-1}>
-      <div class="vlist__inner" style={{ height: `${n * rowHeight + padEnd}px` }}>
+      <div class="vlist__inner" style={{ height: `${offsets[n] + padEnd}px` }}>
         {rows}
       </div>
     </div>

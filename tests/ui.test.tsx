@@ -7,7 +7,9 @@ import {
   appliesTo,
   deepPerDay,
   deepPresetOf,
+  activeFilterLabels,
   filterAccounts,
+  groupAccounts,
   fmtAgo,
   friendlyError,
   initials,
@@ -74,6 +76,43 @@ describe('review model', () => {
     expect(filterAccounts(list, scores, { ...q, text: '@user2' }).map((a) => a.id)).toEqual(['2']);
     expect(filterAccounts(list, scores, { ...q, filters: { ...EMPTY_FILTERS, noPhoto: true } }).map((a) => a.id)).toEqual(['4']);
     expect(filterAccounts(list, scores, { ...q, filters: { ...EMPTY_FILTERS, scoreMin: 75 } }).map((a) => a.id)).toEqual(['4', '1']);
+  });
+
+  it('filters by name, photo and numbers, and groups what is left', () => {
+    const now = Date.UTC(2026, 11, 20);
+    const yr = 365.25 * 86400000;
+    const prof = (followers: number, following: number, posts: number, lastPostAt?: number) => ({ posts, followers, following, bio: '', externalUrl: '', postsVisible: true, lastPostAt });
+    const people = [
+      acc('a', { fullName: 'Ana', profile: prof(205, 4700, 22, now - 10 * yr) }),
+      acc('b', { profile: prof(40, 6000, 0) }),
+      acc('c', { fullName: 'Cy', profile: prof(3000, 300, 50, now - 0.2 * yr) }),
+      acc('d'),
+    ];
+    const sc = new Map([
+      ['a', res(58)],
+      ['b', res(95, { reasons: [{ code: 'bot_name', label: 'Bot-like username', weight: 10 }] })],
+      ['c', res(10)],
+      ['d', res(30)],
+    ]);
+    const run = (f: Partial<typeof EMPTY_FILTERS>) => filterAccounts(people, sc, { ...q, filters: { ...EMPTY_FILTERS, ...f } }, now).map((x) => x.id);
+    expect(run({ noName: true })).toEqual(['b', 'd']);
+    expect(run({ botName: true })).toEqual(['b']);
+    expect(run({ followingMin: 1000 })).toEqual(['b', 'a']);
+    expect(run({ followersMax: 100 })).toEqual(['b']);
+    expect(run({ quietYears: 5 })).toEqual(['b', 'a']);
+    expect(run({ postsMax: 30, followersMin: 100 })).toEqual(['a']);
+    expect(activeFilterLabels({ ...EMPTY_FILTERS, followingMin: 1000, noName: true }).map((x) => x.label)).toEqual(['No name', 'Following 1K+']);
+
+    const all = filterAccounts(people, sc, q, now);
+    expect(groupAccounts(all, sc, 'score', now).map((g) => [g.label, g.items.map((x) => x.id)])).toEqual([
+      ['Score 90–100', ['b']],
+      ['Score 50–59', ['a']],
+      ['Score 30–39', ['d']],
+      ['Score 10–19', ['c']],
+    ]);
+    expect(groupAccounts(all, sc, 'following', now).map((g) => g.label)).toEqual(['Following 5K–49K', 'Following 1K–4.9K', 'Following 200–999', 'Not checked yet']);
+    expect(groupAccounts(all, sc, 'lastPost', now).map((g) => g.label)).toEqual(['Never posted', 'No post in 5+ years', 'Posted in the last year', 'Not checked yet']);
+    expect(groupAccounts(all, sc, 'none', now)[0].items).toHaveLength(4);
   });
 
   it('knows who an action applies to', () => {

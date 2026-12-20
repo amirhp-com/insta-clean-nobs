@@ -1391,6 +1391,23 @@
   padding: 10px 12px 6px;
 }
 
+@media (max-width: 600px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  .toolbar .search {
+    flex-basis: 100%;
+  }
+  .toolbar .select {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .toolbar .select select {
+    max-width: none;
+    width: 100%;
+  }
+}
+
 .search {
   flex: 1;
   min-width: 0;
@@ -1441,7 +1458,7 @@
   font-weight: 600;
   color: var(--fg);
   outline: none;
-  max-width: 8em;
+  max-width: 9.5em;
   padding: 0;
   cursor: pointer;
 }
@@ -1460,6 +1477,92 @@
 .listbar__actions {
   display: flex;
   gap: 4px;
+}
+
+.fchips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 8px 16px;
+}
+
+.fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 8px 0 12px;
+  border-radius: 999px;
+  background: var(--primary-subtle);
+  color: var(--primary-fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fchip:hover {
+  filter: brightness(1.1);
+}
+
+.listbar__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.check--sm {
+  width: 32px;
+  height: 36px;
+  margin-left: -8px;
+}
+
+.check__dash {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: #fff;
+}
+
+.check[aria-checked='mixed'] .check__box {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.ghead {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  padding: 0 14px 0 4px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.ghead__label {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ghead__chev {
+  color: var(--muted);
+  transition: transform 0.12s;
+}
+
+.ghead__chev.is-open {
+  transform: rotate(90deg);
+}
+
+.ghead__name {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.ghead__count {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .review__list {

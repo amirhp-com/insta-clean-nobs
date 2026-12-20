@@ -10,7 +10,6 @@ import {
   EMPTY_FILTERS,
   SORTS,
   TABS,
-  activeFilterCount,
   appliesTo,
   filterAccounts,
   fmtMonth,
@@ -21,6 +20,13 @@ import {
   scoreOf,
   tabCounts,
   type Filters,
+  type Group,
+  type GroupId,
+  type NumFilterKey,
+  FLAG_FILTERS,
+  GROUPS,
+  activeFilterLabels,
+  groupAccounts,
   type MainAction,
   type SortId,
   type TabId,
@@ -48,7 +54,42 @@ function useRowHeight(): number {
 const tab = signal<TabId>('ghosts');
 const text = signal('');
 const filters = signal<Filters>(EMPTY_FILTERS);
+
 const sort = signal<SortId>('score');
+
+/** filters and grouping survive a reload */
+const SAVED = 'icn:review';
+const saved = ((): { filters?: Partial<Filters>; group?: GroupId } => {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED) ?? '{}');
+  } catch {
+    return {};
+  }
+})();
+const remember = () => {
+  try {
+    localStorage.setItem(SAVED, JSON.stringify({ filters: { ...filters.value, checked: 'any' }, group: group.value }));
+  } catch {
+    // private mode: just not remembered
+  }
+};
+const group = signal<GroupId>(GROUPS.some((g) => g.id === saved.group) ? saved.group! : 'none');
+const closed = signal<Set<string>>(new Set());
+const setFilters = (f: Filters) => {
+  filters.value = f;
+  remember();
+};
+const setGroup = (g: GroupId) => {
+  group.value = g;
+  closed.value = new Set();
+  remember();
+};
+const toggleGroup = (key: string) => {
+  const next = new Set(closed.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  closed.value = next;
+};
 export const selected = signal<Set<string>>(new Set());
 
 const counts = computed(() => tabCounts(accounts.value, scores.value));
@@ -61,6 +102,20 @@ const filtered = computed(() =>
     selected: filters.value.checked === 'any' ? new Set() : selected.value,
   }),
 );
+filters.value = { ...EMPTY_FILTERS, ...(saved.filters ?? {}), checked: 'any' };
+
+const groups = computed(() => groupAccounts(filtered.value, scores.value, group.value));
+const rows = computed<Item[]>(() => {
+  if (group.value === 'none') return filtered.value.map((a, i) => ({ t: 'acc', a, alt: i % 2 === 1 }));
+  const out: Item[] = [];
+  for (const g of groups.value) {
+    const open = !closed.value.has(g.key);
+    out.push({ t: 'head', g, open });
+    if (open) g.items.forEach((a, i) => out.push({ t: 'acc', a, alt: i % 2 === 1 }));
+  }
+  return out;
+});
+
 const selectable = computed(() => {
   const s = scores.value;
   return filtered.value.filter((a) => !isProtected(a, scoreOf(s, a.id)));
@@ -250,23 +305,43 @@ export function ReviewRow({ a, r, t, checked, threshold, onToggle, alt }: RowPro
   );
 }
 
+/** number box where empty means "no limit" */
+function Limit({ label, value, onChange, suffix }: { label: string; value: number | null; onChange: (v: number | null) => void; suffix?: string }) {
+  return (
+    <label class="numfield">
+      <span class="numfield__label">{label}</span>
+      <span class="numfield__box">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          placeholder="Any"
+          value={value ?? ''}
+          onChange={(e) => {
+            const input = e.target as HTMLInputElement;
+            const n = input.value.trim() === '' ? null : Math.max(0, Math.round(Number(input.value)));
+            const v = n == null || !Number.isFinite(n) ? null : n;
+            input.value = v == null ? '' : String(v);
+            onChange(v);
+          }}
+        />
+        {suffix && <span class="numfield__suffix">{suffix}</span>}
+      </span>
+    </label>
+  );
+}
+
 function FilterSheet({ onClose }: { onClose: () => void }) {
   const f = filters.value;
-  const set = (patch: Partial<Filters>) => (filters.value = { ...filters.value, ...patch });
-  const flags: { key: keyof Filters; label: string }[] = [
-    { key: 'noPosts', label: 'No posts' },
-    { key: 'noPhoto', label: 'No photo' },
-    { key: 'private', label: 'Private' },
-    { key: 'neverEngaged', label: 'Never engaged' },
-    { key: 'gone', label: 'Gone' },
-  ];
+  const set = (patch: Partial<Filters>) => setFilters({ ...filters.value, ...patch });
+  const num = (key: NumFilterKey) => ({ value: f[key], onChange: (v: number | null) => set({ [key]: v }) });
   return (
     <Sheet
       title="Filters"
       onClose={onClose}
       footer={
         <>
-          <button type="button" class="btn" onClick={() => (filters.value = EMPTY_FILTERS)}>
+          <button type="button" class="btn" onClick={() => setFilters(EMPTY_FILTERS)}>
             Reset
           </button>
           <button type="button" class="btn btn--primary" onClick={onClose}>
@@ -278,12 +353,24 @@ function FilterSheet({ onClose }: { onClose: () => void }) {
       <div class="field">
         <span class="field__label">Show only</span>
         <div class="pills">
-          {flags.map((x) => (
-            <button type="button" class="pill" aria-pressed={!!f[x.key]} onClick={() => set({ [x.key]: !f[x.key] })}>
+          {FLAG_FILTERS.map((x) => (
+            <button type="button" class="pill" aria-pressed={f[x.key]} onClick={() => set({ [x.key]: !f[x.key] })}>
               {f[x.key] && <Icon name="check" size={14} />}
               {x.label}
             </button>
           ))}
+        </div>
+      </div>
+      <div class="field">
+        <span class="field__label">Numbers</span>
+        <p class="explain">Leave a box empty for no limit. These only match accounts the deep check has read.</p>
+        <div class="grid2">
+          <Limit label="Followers, at least" {...num('followersMin')} />
+          <Limit label="Followers, at most" {...num('followersMax')} />
+          <Limit label="Following, at least" {...num('followingMin')} />
+          <Limit label="Following, at most" {...num('followingMax')} />
+          <Limit label="Posts, at most" {...num('postsMax')} />
+          <Limit label="No post for at least" suffix="years" {...num('quietYears')} />
         </div>
       </div>
       <div class="field">
@@ -307,12 +394,51 @@ function FilterSheet({ onClose }: { onClose: () => void }) {
           onChange={(v) => set({ checked: v })}
           options={[
             { value: 'any', label: 'All' },
-            { value: 'checked', label: 'Checked' },
-            { value: 'unchecked', label: 'Unchecked' },
+            { value: 'checked', label: 'Ticked' },
+            { value: 'unchecked', label: 'Not ticked' },
           ]}
         />
       </div>
     </Sheet>
+  );
+}
+
+type Item = { t: 'head'; g: Group; open: boolean } | { t: 'acc'; a: Account; alt: boolean };
+const HEAD_H = 52;
+
+function GroupHead({ g, open }: { g: Group; open: boolean }) {
+  const s = scores.value;
+  const free = g.items.filter((a) => !isProtected(a, scoreOf(s, a.id)));
+  const sel = selected.value;
+  const n = free.reduce((k, a) => k + (sel.has(a.id) ? 1 : 0), 0);
+  const all = free.length > 0 && n === free.length;
+  return (
+    <div class="ghead">
+      <button
+        type="button"
+        role="checkbox"
+        class="check"
+        aria-checked={all ? true : n > 0 ? 'mixed' : false}
+        aria-disabled={!free.length}
+        aria-label={`Select all ${free.length} in ${g.label}`}
+        onClick={() => {
+          if (!free.length) return;
+          const next = new Set(sel);
+          for (const a of free) all ? next.delete(a.id) : next.add(a.id);
+          setSel(next);
+        }}
+      >
+        <span class="check__box">{all ? <Icon name="check" size={14} /> : n > 0 ? <i class="check__dash" /> : null}</span>
+      </button>
+      <button type="button" class="ghead__label" aria-expanded={open} onClick={() => toggleGroup(g.key)}>
+        <Icon name="chevron" size={16} class={open ? 'ghead__chev is-open' : 'ghead__chev'} />
+        <span class="ghead__name">{g.label}</span>
+        <span class="ghead__count tabnum">
+          {g.items.length.toLocaleString()}
+          {n > 0 && ` · ${n.toLocaleString()} ticked`}
+        </span>
+      </button>
+    </div>
   );
 }
 
@@ -420,7 +546,8 @@ export function ReviewScreen() {
   const sel = selected.value;
   const s = scores.value;
   const threshold = settings.value.scoring.threshold;
-  const nFilters = activeFilterCount(filters.value);
+  const chips = activeFilterLabels(filters.value);
+  const nFilters = chips.length;
   const all = accounts.value;
   const c = counts.value;
 
@@ -452,7 +579,7 @@ export function ReviewScreen() {
               class="btn"
               onClick={() => {
                 setDraft('');
-                filters.value = EMPTY_FILTERS;
+                setFilters(EMPTY_FILTERS);
               }}
             >
               Clear search and filters
@@ -470,13 +597,13 @@ export function ReviewScreen() {
   else
     body = (
       <VirtualList
-        items={list}
-        rowHeight={rowH}
+        items={rows.value}
+        rowHeight={(x: Item) => (x.t === 'head' ? HEAD_H : rowH)}
         label={TABS.find((x) => x.id === tab.value)!.label}
-        getKey={(a) => a.id}
-        resetKey={`${tab.value}|${text.value}|${sort.value}|${JSON.stringify(filters.value)}`}
+        getKey={(x) => (x.t === 'head' ? `g:${x.g.key}` : x.a.id)}
+        resetKey={`${tab.value}|${text.value}|${sort.value}|${group.value}|${JSON.stringify(filters.value)}`}
         padEnd={sel.size ? 140 : 24}
-        render={(a, i) => <ReviewRow alt={i % 2 === 1} a={a} r={scoreOf(s, a.id)} t={tab.value} checked={sel.has(a.id)} threshold={threshold} onToggle={toggleSel} />}
+        render={(x) => (x.t === 'head' ? <GroupHead g={x.g} open={x.open} /> : <ReviewRow alt={x.alt} a={x.a} r={scoreOf(s, x.a.id)} t={tab.value} checked={sel.has(x.a.id)} threshold={threshold} onToggle={toggleSel} />)}
       />
     );
 
@@ -487,6 +614,9 @@ export function ReviewScreen() {
   const primary: MainAction = sel.size && !n(preferred) && n(other) ? other : preferred;
   const order: MainAction[] = primary === 'unfollow' ? ['unfollow', 'remove_follower', 'block'] : ['remove_follower', 'unfollow', 'block'];
   const nSelectable = selectable.value.length;
+  const picked = selectable.value.reduce((k, a) => k + (sel.has(a.id) ? 1 : 0), 0);
+  const allPicked = nSelectable > 0 && picked === nSelectable;
+  const somePicked = picked > 0 && !allPicked;
 
   return (
     <div class="review">
@@ -527,6 +657,14 @@ export function ReviewScreen() {
             {nFilters > 0 && <span class="dot-count">{nFilters}</span>}
           </button>
           <label class="select">
+            <Icon name="review" size={18} />
+            <select aria-label="Group by" value={group.value} onChange={(e) => setGroup((e.target as HTMLSelectElement).value as GroupId)}>
+              {GROUPS.map((o) => (
+                <option value={o.id}>{o.id === 'none' ? o.label : `Group: ${o.label}`}</option>
+              ))}
+            </select>
+          </label>
+          <label class="select">
             <Icon name="sort" size={18} />
             <select aria-label="Sort by" value={sort.value} onChange={(e) => (sort.value = (e.target as HTMLSelectElement).value as SortId)}>
               {SORTS.map((o) => (
@@ -535,11 +673,43 @@ export function ReviewScreen() {
             </select>
           </label>
         </div>
+        {chips.length > 0 && (
+          <div class="fchips" aria-label="Active filters">
+            {chips.map((c) => (
+              <button type="button" class="fchip" aria-label={`Remove filter ${c.label}`} onClick={() => setFilters({ ...filters.value, ...c.clear })}>
+                {c.label}
+                <Icon name="close" size={14} />
+              </button>
+            ))}
+            <button type="button" class="link-btn" onClick={() => setFilters(EMPTY_FILTERS)}>
+              Clear all
+            </button>
+          </div>
+        )}
         {all.length > 0 && (
           <div class="listbar">
-            <span class="listbar__count tabnum">{list.length.toLocaleString()} {list.length === 1 ? 'account' : 'accounts'}</span>
-            <span class="listbar__actions">
+            <span class="listbar__count tabnum">
               {nSelectable > 0 && (
+                <button
+                  type="button"
+                  role="checkbox"
+                  class="check check--sm"
+                  aria-checked={allPicked ? true : somePicked ? 'mixed' : false}
+                  aria-label={allPicked ? 'Untick all shown' : `Tick all ${nSelectable} shown`}
+                  onClick={() => {
+                    const next = new Set(sel);
+                    for (const a of selectable.value) allPicked ? next.delete(a.id) : next.add(a.id);
+                    setSel(next);
+                  }}
+                >
+                  <span class="check__box">{allPicked ? <Icon name="check" size={14} /> : somePicked ? <i class="check__dash" /> : null}</span>
+                </button>
+              )}
+              {list.length.toLocaleString()} {list.length === 1 ? 'account' : 'accounts'}
+              {group.value !== 'none' && ` in ${groups.value.length} ${groups.value.length === 1 ? 'group' : 'groups'}`}
+            </span>
+            <span class="listbar__actions">
+              {nSelectable > 0 && !allPicked && (
                 <button type="button" class="link-btn" onClick={() => setSel(new Set([...sel, ...selectable.value.map((a) => a.id)]))}>
                   Select all {nSelectable.toLocaleString()}
                 </button>
