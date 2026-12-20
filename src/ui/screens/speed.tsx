@@ -19,6 +19,29 @@ function FastNote({ preset, what }: { preset: PacingPreset; what: string }) {
 }
 
 /** Speed of removals, unfollows and blocks. `full` always shows every number, otherwise only Custom does. */
+function RetryControls() {
+  const st = settings.value;
+  return (
+    <>
+      <Toggle
+        label="Try again on its own"
+        hint={
+          st.autoRetry
+            ? `When Instagram refuses actions the run waits ${st.retryWaitMin} min, then tries again. The wait doubles each time it is refused again, up to a day.`
+            : 'When Instagram refuses actions the run stays paused until you press Resume.'
+        }
+        checked={st.autoRetry}
+        onChange={(autoRetry) => void updateSettings({ autoRetry })}
+      />
+      {st.autoRetry && (
+        <div class="grid2">
+          <NumField label="First wait" suffix="min" min={1} max={720} value={st.retryWaitMin} onChange={(retryWaitMin) => void updateSettings({ retryWaitMin })} />
+        </div>
+      )}
+    </>
+  );
+}
+
 export function ActionSpeed({ full, type = 'remove_follower' }: { full?: boolean; type?: ActionType }) {
   const p = settings.value.pacing;
   const edit = (patch: Partial<PacingSettings>) => save({ ...p, ...patch, preset: 'custom' });
@@ -44,6 +67,7 @@ export function ActionSpeed({ full, type = 'remove_follower' }: { full?: boolean
       ) : (
         <FastNote preset={p.preset} what="your account" />
       )}
+      <RetryControls />
       {(full || p.preset === 'custom') && (
         <>
           <div class="grid2">

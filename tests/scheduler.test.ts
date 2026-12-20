@@ -293,7 +293,7 @@ describe('Scheduler', () => {
     expect(calls[3].at - calls[2].at).toBeGreaterThanOrEqual(60 * MINUTE);
     expect(calls[3].at - calls[2].at).toBeLessThan(61 * MINUTE);
     expect(alerts.filter((a) => a.level === 'warn')).toHaveLength(2);
-    expect(states.some((r) => r.status === 'paused' && r.pauseReason === 'Instagram rate limit' && !!r.resumeAt)).toBe(true);
+    expect(states.some((r) => r.status === 'paused' && r.pauseReason?.startsWith('Instagram rate limit') && !!r.resumeAt)).toBe(true);
     const final = await db.runs.get(run.id);
     expect(final).toMatchObject({ status: 'done', done: 3, failed: 0 });
     expect((await s.items(run.id))[1].attempts).toBe(1);
@@ -301,6 +301,7 @@ describe('Scheduler', () => {
   });
 
   it('pauses instead of failing everyone when Instagram stops taking the action', async () => {
+    await saveSettings({ autoRetry: false });
     const clock = fakeClock();
     const { api, calls } = fakeApi(clock, () => {
       throw new IgError('unavailable', 'Instagram answered with a web page', 200);
@@ -312,7 +313,41 @@ describe('Scheduler', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('tries again on its own after a refusal, with the wait from the settings', async () => {
+    await saveSettings({ autoRetry: true, retryWaitMin: 5 });
+    const clock = fakeClock();
+    const { api, calls } = fakeApi(clock, (_t, _u, n) => {
+      if (n === 2) throw new IgError('feedback_required', "You can't use this feature at the moment", 200);
+      if (n === 3) throw new IgError('unavailable', 'Instagram answered with a web page', 200);
+    });
+    const states = listen('run:state');
+    const s = make(api, clock);
+    const run = await s.createRun('remove_follower', targets('a', 'b', 'c'));
+    await runToIdle(s);
+    expect(await db.runs.get(run.id)).toMatchObject({ status: 'done', done: 3, failed: 0 });
+    const paused = states.filter((r) => r.status === 'paused' && r.resumeAt);
+    expect(paused.some((r) => /can't use this feature/.test(r.pauseReason ?? ''))).toBe(true);
+    // 5 min, then 10 min for the second refusal in a row
+    expect(calls[2].at - calls[1].at).toBeGreaterThanOrEqual(5 * MINUTE);
+    expect(calls[3].at - calls[2].at).toBeGreaterThanOrEqual(10 * MINUTE);
+  });
+
+  it('gives a run paused by an older version a wait instead of leaving it', async () => {
+    await saveSettings({ autoRetry: true, retryWaitMin: 5 });
+    const clock = fakeClock();
+    const { api } = fakeApi(clock);
+    const s = make(api, clock);
+    const run = await s.createRun('remove_follower', targets('a'));
+    await db.runs.update(run.id, { status: 'paused', startedAt: clock.t, pauseReason: 'Instagram refused the action (it answered with a web page)' });
+    const other = await s.createRun('unfollow', targets('b'));
+    await db.runs.update(other.id, { status: 'paused', pauseReason: 'Paused from Telegram' });
+    await runToIdle(s);
+    expect((await db.runs.get(run.id))!.status).toBe('done');
+    expect((await db.runs.get(other.id))!.status).toBe('paused');
+  });
+
   it('pauses on a checkpoint and waits for the user', async () => {
+    await saveSettings({ autoRetry: false });
     let blocked = true;
     const clock = fakeClock();
     const { api, calls } = fakeApi(clock, (_t, _u, n) => {

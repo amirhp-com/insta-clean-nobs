@@ -20,6 +20,7 @@ import {
   batchPauseMs,
   capResumeAt,
   cooldownMs,
+  MINUTE,
   dayKey,
   estimateBreakdown,
   networkBackoffMs,
@@ -88,7 +89,7 @@ const PAUSE_REASON: Partial<Record<IgErrorKind, string>> = {
   feedback_required: 'Instagram blocked the action (feedback required)',
   checkpoint: 'Instagram wants a security check',
   login_required: 'Logged out of Instagram',
-  unavailable: 'Instagram does not accept this action from the app any more',
+  unavailable: 'Instagram refused the action (it answered with a web page)',
 };
 
 export const SILENT_BLOCK_REASON = 'Instagram is silently ignoring actions';
@@ -471,8 +472,21 @@ export class Scheduler {
     }
   }
 
-  /** after a reload: an item caught mid-call goes back to the queue */
+/** runs that Instagram paused before "try again on its own" existed (or was on) get a wait instead */
+  private async retryStuckPauses(): Promise<void> {
+    const settings = await getSettings();
+    if (!settings.autoRetry) return;
+    const reasons = Object.values(PAUSE_REASON);
+    const stuck = (await db.runs.where('status').equals('paused').toArray()).filter(
+      (r) => !r.resumeAt && !!r.pauseReason && reasons.some((x) => r.pauseReason!.startsWith(x)),
+    );
+    const at = this.now() + Math.max(1, settings.retryWaitMin) * MINUTE;
+    for (const r of stuck) await this.patchRun(r.id, (x) => void (x.resumeAt = at));
+  }
+
+    /** after a reload: an item caught mid-call goes back to the queue */
   private async recover(): Promise<void> {
+    await this.retryStuckPauses();
     const stuck = await db.items.where('status').equals('running').toArray();
     if (!stuck.length) return;
     const runs = await this.runMap(stuck.map((i) => i.runId));
@@ -669,11 +683,16 @@ export class Scheduler {
 
   /** Instagram pushed back: cooldown with auto-resume, or wait for the user */
   private async block(runId: string, kind: IgErrorKind, message: string): Promise<void> {
-    const reason = PAUSE_REASON[kind] ?? message;
-    if (kind === 'rate_limit' || kind === 'feedback_required') {
+    const base = PAUSE_REASON[kind] ?? message;
+    // keep what Instagram said, it tells a block from a logout
+    const reason = message && message !== base && !base.includes(message) ? `${base}: ${message}` : base;
+    const settings = await getSettings();
+    const needsYou = kind === 'checkpoint' || kind === 'login_required';
+    if (kind === 'rate_limit' || kind === 'feedback_required' || (settings.autoRetry && kind === 'unavailable') || (settings.autoRetry && needsYou)) {
       const state = await loadState();
       state.rateHits += 1;
-      const cd = cooldownMs(state.rateHits);
+      // a security check or a logout needs you; trying again now and then costs little
+      const cd = cooldownMs(state.rateHits, Math.max(needsYou ? 60 : 1, settings.retryWaitMin) * MINUTE);
       const at = this.now() + cd;
       state.nextAt = Math.max(state.nextAt ?? 0, at);
       delete state.hold;
@@ -685,7 +704,14 @@ export class Scheduler {
         r.pauseReason = reason;
         r.resumeAt = at;
       });
-      this.alert('warn', 'Paused: Instagram is limiting actions', `${reason}. Cooling down for ${fmtDuration(cd)}, then continuing on its own.`, runId);
+      this.alert(
+        needsYou ? 'error' : 'warn',
+        needsYou ? 'Paused: needs you' : 'Paused: Instagram is limiting actions',
+        needsYou
+          ? `${reason}. Open Instagram and sort it out. The app tries again in ${fmtDuration(cd)}, or press Resume.`
+          : `${reason}. Waiting ${fmtDuration(cd)}, then trying again on its own.`,
+        runId,
+      );
       return;
     }
     await this.syncRun(runId, (r) => {

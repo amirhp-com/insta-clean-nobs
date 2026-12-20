@@ -339,13 +339,22 @@ describe('commands', () => {
     off();
   });
 
-  it('stops polling when the run is done', async () => {
-    const { off } = await begin(mkRun());
+  it('keeps answering commands after the run is done, and /live starts a new live message', async () => {
+    const { sched, off } = await begin(mkRun());
     bus.emit('run:state', mkRun({ status: 'stopped' }));
     await flush();
-    const n = methods('getUpdates').length;
-    await flush();
-    expect(methods('getUpdates').length).toBe(n);
+    const sent = methods('sendMessage').length;
+    sched.currentRun.mockResolvedValue(undefined);
+    updates.push(upd(50, '/live'));
+    await vi.waitFor(() => expect(methods('sendMessage').length).toBeGreaterThan(sent));
+    expect(String(methods('sendMessage').at(-1)!.params.text)).toMatch(/<b>Scan<\/b>/);
+    off();
+  });
+
+  it('registers the bot commands', async () => {
+    const { off } = await begin(mkRun());
+    await vi.waitFor(() => expect(methods('setMyCommands')).toHaveLength(1));
+    expect(methods('setMyCommands')[0].params.commands.map((c: { command: string }) => c.command)).toContain('live');
     off();
   });
 });

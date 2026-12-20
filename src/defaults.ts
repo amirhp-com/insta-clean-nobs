@@ -75,6 +75,8 @@ export const DEFAULT_SETTINGS: Settings = {
   telegram: { enabled: false, token: '', chatId: '' },
   notifyLocal: true,
   theme: 'auto',
+  autoRetry: true,
+  retryWaitMin: 30,
   acceptedRisk: false,
 };
 

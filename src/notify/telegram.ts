@@ -2,10 +2,10 @@ import { bus } from '../events';
 import { xfetch, type XRequest, type XResponse } from '../platform';
 import type { Scheduler } from '../queue/scheduler';
 import { buildReportCsv, buildReportHtml } from '../report/report';
-import { getSettings, kvGet, kvSet, saveSettings } from '../store/db';
-import type { Run, TelegramSettings } from '../types';
+import { getScanState, getSettings, kvGet, kvSet, saveSettings } from '../store/db';
+import type { Run, ScanState, TelegramSettings } from '../types';
 import { sleep } from '../util';
-import { esc, hhmm, liveText, startText, summaryText } from './format';
+import { esc, hhmm, liveText, scanText, startText, summaryText } from './format';
 
 export type Transport = (url: string, req: XRequest) => Promise<XResponse>;
 
@@ -111,7 +111,24 @@ export async function detectChatId(token: string): Promise<{ chatId: string; nam
   return { chatId: String(hit.message.chat.id), name: chatName(hit.message.chat) };
 }
 
+/** the menu Telegram shows next to the message box */
+export const BOT_COMMANDS = [
+  { command: 'live', description: 'Progress, kept up to date in one message' },
+  { command: 'status', description: 'Progress right now' },
+  { command: 'pause', description: 'Pause the run' },
+  { command: 'resume', description: 'Resume the run' },
+  { command: 'stop', description: 'Cancel the rest of the run' },
+  { command: 'list', description: 'Usernames still waiting, as a file' },
+  { command: 'help', description: 'All commands' },
+];
+
+/** put the commands in the bot's menu; harmless to repeat */
+export async function registerCommands(token: string): Promise<void> {
+  await rawCall(token, 'setMyCommands', { commands: BOT_COMMANDS });
+}
+
 export async function sendTest(token: string, chatId: string): Promise<void> {
+  await registerCommands(token).catch(() => {});
   await rawCall(token, 'sendMessage', {
     chat_id: chatId,
     text: '<b>Insta Clean NoBS</b> is connected. Progress and reports will show up here.',
@@ -120,7 +137,7 @@ export async function sendTest(token: string, chatId: string): Promise<void> {
 }
 
 const HELP =
-  '<b>Commands</b>\n/status  current progress\n/pause  pause the run\n/resume  resume it\n' +
+  '<b>Commands</b>\n/live  progress, kept up to date in one message\n/status  current progress\n/pause  pause the run\n/resume  resume it\n' +
   '/stop  cancel the rest (needs <code>/stop confirm</code>)\n/list  remaining usernames as a file\n/help  this message';
 
 const OFFSET_KEY = 'tg:offset';
@@ -138,6 +155,8 @@ export function attachTelegram(scheduler: Scheduler): () => void {
   const announced = new Set<string>();
   const lastStatus = new Map<string, Run['status']>();
   let liveRun: Run | undefined;
+  /** /live with no run going follows the scan instead */
+  let scanLive: ScanState | undefined;
   let current = '';
   let lastText = '';
   let lastEditAt = 0;
@@ -212,8 +231,8 @@ export function attachTelegram(scheduler: Scheduler): () => void {
   const writeLive = async (): Promise<void> => {
     const run = liveRun;
     const c = await cfg();
-    if (!run || !c) return;
-    const text = liveText(run, current, clock.now());
+    if ((!run && !scanLive) || !c) return;
+    const text = run ? liveText(run, current, clock.now()) : scanText(scanLive!, clock.now());
     if (text === lastText) return;
     lastEditAt = clock.now();
     const params = { chat_id: c.chatId, text, parse_mode: 'HTML', disable_web_page_preview: true };
@@ -243,7 +262,7 @@ export function attachTelegram(scheduler: Scheduler): () => void {
   };
 
   const pushLive = async (force = false): Promise<void> => {
-    if (!liveRun || !alive) return;
+    if ((!liveRun && !scanLive) || !alive) return;
     const c = await cfg();
     if (!c) return;
     const wait = lastEditAt + EDIT_GAP_MS - clock.now();
@@ -295,7 +314,6 @@ export function attachTelegram(scheduler: Scheduler): () => void {
         await send('<b>Resumed</b>');
       } else if (run.status === 'stopped') {
         await send(`<b>Stopped.</b> ${run.done} done, ${run.failed} failed, ${run.skipped} skipped of ${run.total}.`);
-        stopPolling();
       }
     }
     await pushLive(run.status === 'stopped' || prev !== run.status);
@@ -311,7 +329,6 @@ export function attachTelegram(scheduler: Scheduler): () => void {
 
   const onDone = async (run: Run): Promise<void> => {
     lastStatus.set(run.id, 'done');
-    stopPolling();
     if (!(await cfg())) return;
     liveRun = run;
     await pushLive(true);
@@ -340,8 +357,21 @@ export function attachTelegram(scheduler: Scheduler): () => void {
     const active = run && (run.status === 'running' || run.status === 'paused' || run.status === 'queued');
     switch (cmd) {
       case '/status':
-        await send(active ? liveText(run, current, clock.now()) : 'No active run.');
+        await send(active ? liveText(run, current, clock.now()) : scanText(await getScanState(), clock.now()));
         break;
+      case '/live': {
+        // a fresh message at the bottom of the chat, edited in place from now on
+        const c = await cfg();
+        if (!c) break;
+        if (active) liveRun = run;
+        else scanLive = await getScanState();
+        lastText = '';
+        lastEditAt = 0;
+        await saveSettings({ telegram: { ...c, liveMessageId: undefined } });
+        await pushLive(true);
+        if (!active && !Object.values(scanLive!.phases).some((p) => p.status === 'running' || p.status === 'paused')) scanLive = undefined;
+        break;
+      }
       case '/pause':
         if (!active) await send('No active run.');
         else if (run.status === 'paused') await send('Already paused.');
@@ -391,7 +421,11 @@ export function attachTelegram(scheduler: Scheduler): () => void {
   const pollLoop = async (gen: number): Promise<void> => {
     while (alive && polling && gen === pollGen) {
       const c = await cfg();
-      if (!c) break;
+      if (!c) {
+        // Telegram turned off: look again later
+        await clock.sleep(30_000);
+        continue;
+      }
       const t0 = clock.now();
       try {
         const offset = await kvGet<number>(OFFSET_KEY, 0);
@@ -411,10 +445,17 @@ export function attachTelegram(scheduler: Scheduler): () => void {
     if (gen === pollGen) polling = false;
   };
 
+  /** one tab answers commands; the others would only steal each other's updates */
   function startPolling(): void {
     if (polling || !alive) return;
     polling = true;
-    void pollLoop(++pollGen);
+    const gen = ++pollGen;
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (!locks) {
+      void pollLoop(gen);
+      return;
+    }
+    void locks.request('icn-telegram-poll', () => pollLoop(gen)).catch(() => void pollLoop(gen));
   }
   function stopPolling(): void {
     polling = false;
@@ -426,7 +467,19 @@ export function attachTelegram(scheduler: Scheduler): () => void {
     bus.on('run:item', onItem),
     bus.on('run:done', (r) => void onDone(r)),
     bus.on('alert', onAlert),
+    bus.on('scan:state', (st) => {
+      if (!scanLive || liveRun) return;
+      scanLive = st;
+      void pushLive();
+    }),
   ];
+
+  // commands work any time the tab is open, not only during a run
+  void cfg().then((c) => {
+    if (!alive || !c) return;
+    startPolling();
+    void registerCommands(c.token).catch(() => {});
+  });
 
   // picked up after a reload in the middle of a run
   void scheduler.currentRun().then(async (run) => {

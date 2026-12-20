@@ -72,8 +72,8 @@ export const batchPauseMs = (p: PacingSettings, random: () => number = Math.rand
   Math.round(p.batchPauseMin * MINUTE * rand(0.8, 1.2, random));
 
 /** cooldown for the n-th consecutive rate-limit hit (n >= 1) */
-export const cooldownMs = (hits: number): number =>
-  Math.min(COOLDOWN_MAX_MS, COOLDOWN_BASE_MS * 2 ** Math.max(0, hits - 1));
+export const cooldownMs = (hits: number, base: number = COOLDOWN_BASE_MS): number =>
+  Math.min(COOLDOWN_MAX_MS, Math.max(MINUTE, base) * 2 ** Math.max(0, hits - 1));
 
 /** backoff before retrying an item after a network error */
 export const networkBackoffMs = (attempt: number, random: () => number = Math.random): number =>

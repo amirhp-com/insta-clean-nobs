@@ -351,7 +351,11 @@ export function createIgApi(opts: IgApiOptions = {}): IgApi {
           { container_module: 'profile', nav_chain: 'PolarisProfilePostsTabRoot:profilePage:1:via_cold_start', user_id: userId, ...tokenForm(tokens) },
           tokens.lsd ? { 'x-fb-lsd': tokens.lsd } : undefined,
         );
-        if (data?.error) throw new IgError('unavailable', String(data.errorSummary ?? data.error), 200);
+        // the website's own error answer: most often "You can't use this feature at the moment", a temporary block
+        if (data?.error) {
+          const why = [data.errorSummary, data.errorDescription].filter(Boolean).join(': ') || `error ${data.error}`;
+          throw new IgError('feedback_required', String(why).slice(0, 200), 200);
+        }
         return data;
       };
       let data: Json;

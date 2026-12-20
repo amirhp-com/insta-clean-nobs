@@ -189,6 +189,10 @@ export interface Settings {
   telegram: TelegramSettings;
   notifyLocal: boolean;
   theme: 'auto' | 'dark' | 'light';
+  /** after Instagram refuses actions, wait and try again on its own instead of waiting for Resume */
+  autoRetry: boolean;
+  /** first wait in minutes; it doubles while Instagram keeps refusing, up to a day */
+  retryWaitMin: number;
   /** user has accepted the risk notice */
   acceptedRisk: boolean;
 }

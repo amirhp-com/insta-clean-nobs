@@ -331,25 +331,32 @@ function Limit({ label, value, onChange, suffix }: { label: string; value: numbe
   );
 }
 
-function FilterSheet({ onClose }: { onClose: () => void }) {
+const OPEN_KEY = 'icn:filtersOpen';
+const filtersOpen = signal<boolean>(
+  (() => {
+    try {
+      const v = localStorage.getItem(OPEN_KEY);
+      return v == null ? matchMedia('(min-width: 760px)').matches : v === '1';
+    } catch {
+      return true;
+    }
+  })(),
+);
+const setFiltersOpen = (on: boolean) => {
+  filtersOpen.value = on;
+  try {
+    localStorage.setItem(OPEN_KEY, on ? '1' : '0');
+  } catch {
+    // not remembered
+  }
+};
+
+function FilterPanel() {
   const f = filters.value;
   const set = (patch: Partial<Filters>) => setFilters({ ...filters.value, ...patch });
   const num = (key: NumFilterKey) => ({ value: f[key], onChange: (v: number | null) => set({ [key]: v }) });
   return (
-    <Sheet
-      title="Filters"
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" class="btn" onClick={() => setFilters(EMPTY_FILTERS)}>
-            Reset
-          </button>
-          <button type="button" class="btn btn--primary" onClick={onClose}>
-            Show {filtered.value.length.toLocaleString()}
-          </button>
-        </>
-      }
-    >
+    <div class="fpanel" id="icn-filters" role="region" aria-label="Filters">
       <div class="field">
         <span class="field__label">Show only</span>
         <div class="pills">
@@ -363,8 +370,7 @@ function FilterSheet({ onClose }: { onClose: () => void }) {
       </div>
       <div class="field">
         <span class="field__label">Numbers</span>
-        <p class="explain">Leave a box empty for no limit. These only match accounts the deep check has read.</p>
-        <div class="grid2">
+        <div class="fpanel__nums">
           <Limit label="Followers, at least" {...num('followersMin')} />
           <Limit label="Followers, at most" {...num('followersMax')} />
           <Limit label="Following, at least" {...num('followingMin')} />
@@ -372,7 +378,9 @@ function FilterSheet({ onClose }: { onClose: () => void }) {
           <Limit label="Posts, at most" {...num('postsMax')} />
           <Limit label="No post for at least" suffix="years" {...num('quietYears')} />
         </div>
+        <p class="explain">Empty means no limit. Number filters only match accounts the deep check has read.</p>
       </div>
+      <div class="fpanel__row">
       <div class="field">
         <span class="field__label">
           Score <span class="tabnum">{f.scoreMin}–{f.scoreMax}</span>
@@ -399,7 +407,8 @@ function FilterSheet({ onClose }: { onClose: () => void }) {
           ]}
         />
       </div>
-    </Sheet>
+      </div>
+    </div>
   );
 }
 
@@ -533,7 +542,6 @@ function ConfirmSheet({ type, onClose }: { type: MainAction; onClose: () => void
 
 export function ReviewScreen() {
   const [draft, setDraft] = useState(text.value);
-  const [showFilters, setShowFilters] = useState(false);
   const [confirm, setConfirm] = useState<MainAction | null>(null);
 
   useEffect(() => {
@@ -651,9 +659,9 @@ export function ReviewScreen() {
               spellcheck={false}
             />
           </label>
-          <button type="button" class="btn btn--icon-label" aria-label={`Filters${nFilters ? `, ${nFilters} active` : ''}`} onClick={() => setShowFilters(true)}>
+          <button type="button" class="btn btn--icon-label" aria-label={`Filters${nFilters ? `, ${nFilters} active` : ''}`} aria-expanded={filtersOpen.value} aria-controls="icn-filters" onClick={() => setFiltersOpen(!filtersOpen.value)}>
             <Icon name="filter" size={18} />
-            <span class="hide-sm">Filters</span>
+            <span class="hide-sm">{filtersOpen.value ? 'Hide filters' : 'Filters'}</span>
             {nFilters > 0 && <span class="dot-count">{nFilters}</span>}
           </button>
           <label class="select">
@@ -673,6 +681,7 @@ export function ReviewScreen() {
             </select>
           </label>
         </div>
+        {filtersOpen.value && <FilterPanel />}
         {chips.length > 0 && (
           <div class="fchips" aria-label="Active filters">
             {chips.map((c) => (
@@ -751,7 +760,6 @@ export function ReviewScreen() {
           </div>
         </div>
       )}
-      {showFilters && <FilterSheet onClose={() => setShowFilters(false)} />}
       {confirm && <ConfirmSheet type={confirm} onClose={() => setConfirm(null)} />}
     </div>
   );

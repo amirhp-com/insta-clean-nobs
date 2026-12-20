@@ -1,4 +1,4 @@
-import type { ActionType, Run } from '../types';
+import type { ActionType, Run, ScanState } from '../types';
 import { fmtDuration } from '../util';
 
 export const esc = (s: string): string =>
@@ -79,6 +79,23 @@ export function liveText(r: Run, current: string, now: number): string {
   if (current && (r.status === 'running' || r.status === 'paused')) lines.push(`Current: @${esc(current)}`);
   if (r.status === 'running' || r.status === 'paused') lines.push(`ETA: ${etaText(r, now)}`);
   lines.push(`State: ${esc(stateText(r, now))}`);
+  return lines.join('\n');
+}
+
+const PHASE_NAME = { followers: 'Followers', following: 'Following', engagement: 'Engagement', profiles: 'Deep check' } as const;
+
+/** scan progress, for /status and /live when no run is going */
+export function scanText(st: ScanState, now: number): string {
+  const lines = ['<b>Scan</b>'];
+  for (const p of ['followers', 'following', 'engagement', 'profiles'] as const) {
+    const ps = st.phases[p];
+    const total = ps.total ?? (p === 'followers' ? st.viewer?.followers : p === 'following' ? st.viewer?.following : undefined);
+    const count = total ? `${ps.fetched.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}` : ps.fetched.toLocaleString('en-US');
+    const bar = total && ps.status !== 'idle' ? ` ${progressBar(ps.fetched / total, 8)}` : '';
+    const label = ps.status === 'idle' ? 'not started' : ps.status === 'error' ? `error${ps.error ? ` (${ps.error})` : ''}` : ps.status;
+    lines.push(`${PHASE_NAME[p]}: ${label} · ${count}${bar}`);
+  }
+  if (st.resumeAt && st.resumeAt > now) lines.push(`Waiting until ${hhmm(st.resumeAt)}`);
   return lines.join('\n');
 }
 
