@@ -4,7 +4,7 @@ import { PACING_PRESETS } from '../src/defaults';
 import { bus, type AppEvents } from '../src/events';
 import { IgError } from '../src/types';
 import type { Account, FriendshipStatus, IgApi, IgErrorKind, ListUser, Page, ProfileInfo, ScanState, UserId } from '../src/types';
-import { canKeepPrevious, Scanner, nextLocalMidnight } from '../src/scan/scanner';
+import { canKeepPrevious, scanHistory, Scanner, nextLocalMidnight } from '../src/scan/scanner';
 import { needsDeepCheck } from '../src/score/ghost';
 
 vi.mock('../src/score/ghost', () => ({ needsDeepCheck: vi.fn(() => true) }));
@@ -491,10 +491,45 @@ describe('scanner', () => {
     api.failures = { myMedia: retired(1), storyViewers: retired(1), dmThreads: retired(1) };
     await new Scanner(api, opts()).start();
     const st = await getScanState();
-    expect(st.phases.engagement).toMatchObject({ status: 'done', fetched: 0, missed: ['likes and comments', 'story viewers', 'DM threads'] });
+    expect(st.phases.engagement).toMatchObject({ status: 'done', fetched: 0, missed: ['likes and comments (404: gone)', 'story viewers (404: gone)', 'DM threads (404: gone)'] });
     expect(st.phases.profiles.status).toBe('done');
     // nobody is called "never engaged" when no post could be read
     expect(vi.mocked(needsDeepCheck).mock.calls[0][2]).toMatchObject({ engagementScanned: false });
+  });
+
+  it('reads comments when likes are refused, and says why likes are missing', async () => {
+    const api = new FakeIg();
+    api.failures = { likers: Array.from({ length: 3 }, () => new IgError('unavailable', 'Instagram no longer offers this', 404)) };
+    await new Scanner(api, opts()).start(['followers', 'engagement']);
+    const st = await getScanState();
+    expect(st.phases.engagement.fetched).toBe(3);
+    expect(st.phases.engagement.missed?.[0]).toMatch(/^likes \(404/);
+    expect((await account('3')).engagement.comments).toBe(2);
+  });
+
+  it('keeps a record of each scan, and the deep check skips accounts on their way out', async () => {
+    await upsertAccounts([10, 15, 20].map((n) => ({ ...user(n), followsMe: true })));
+    await db.runs.put({ id: 'r1', createdAt: 1, type: 'remove_follower', isUndo: false, status: 'running', dryRun: false, total: 1, done: 0, failed: 0, skipped: 0 });
+    await db.items.put({ id: 'r1:10', runId: 'r1', userId: '10', username: 'u10', type: 'remove_follower', status: 'pending', attempts: 0, seq: 0 });
+    const api = new FakeIg();
+    let removed = false;
+    api.onCall = (m, arg) => {
+      // removed while the deep check runs
+      if (m === 'profile' && !removed) {
+        removed = true;
+        void upsertAccounts([{ id: '20', followsMe: false }]);
+      }
+      void arg;
+    };
+    await new Scanner(api, opts()).start(['profiles']);
+    const asked = api.calls.filter((c) => c.startsWith('profile:'));
+    expect(asked).toEqual(['profile:u15']);
+    const hist = await scanHistory();
+    expect(hist).toHaveLength(1);
+    expect(hist[0]).toMatchObject({ phases: ['profiles'], profilesChecked: 2, profileScope: 'suspects' });
+
+    await new Scanner(api, opts()).start(['profiles'], { profileScope: 'all' });
+    expect((await scanHistory())[0]).toMatchObject({ profileScope: 'all' });
   });
 
   it('marks nobody as gone when every profile comes back empty', async () => {

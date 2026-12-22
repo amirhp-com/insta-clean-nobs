@@ -67,7 +67,7 @@ describe('review model', () => {
   const q = { tab: 'followers' as const, text: '', filters: EMPTY_FILTERS, sort: 'score' as const, selected: new Set<string>() };
 
   it('counts tabs in one pass', () => {
-    expect(tabCounts(list, scores)).toEqual({ ghosts: 1, notBack: 1, iDont: 2, followers: 3, following: 2, kept: 1 });
+    expect(tabCounts(list, scores)).toEqual({ ghosts: 1, notBack: 1, iDont: 2, followers: 3, following: 2, all: 4, kept: 1 });
   });
 
   it('filters, searches and sorts', () => {

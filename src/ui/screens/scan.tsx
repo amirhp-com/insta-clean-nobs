@@ -1,6 +1,8 @@
-import { useState } from 'preact/hooks';
-import type { ScanPhase, ScanPhaseState } from '../../types';
-import { canKeepPrevious } from '../../scan/scanner';
+import { useEffect, useState } from 'preact/hooks';
+import type { DeepScope, ScanPhase, ScanPhaseState, ScanRecord } from '../../types';
+import { canKeepPrevious, deepCandidates, scanHistory } from '../../scan/scanner';
+import { bus } from '../../events';
+import { showChecked } from './review';
 import { fmtDate, fmtDuration } from '../../util';
 import { Bar, Card, Countdown, Num, Sheet } from '../components';
 import { Icon } from '../icons';
@@ -17,6 +19,115 @@ const PHASES: { id: ScanPhase; title: string; desc: string }[] = [
 ];
 
 const LISTS: ScanPhase[] = ['followers', 'following'];
+
+const SCOPES: { id: DeepScope; title: string; desc: string }[] = [
+  { id: 'suspects', title: 'Likely ghosts not checked yet', desc: 'The usual deep check. Accounts checked in the last 14 days are left out.' },
+  { id: 'unchecked', title: 'Every account not checked yet', desc: 'Followers and following the deep check has never read, likely ghosts or not.' },
+  { id: 'all', title: 'Everyone again', desc: 'Reads every follower and following again, also the ones already checked. Slowest.' },
+];
+
+function DeepSheet({ onClose, onStart }: { onClose: () => void; onStart: (scope: DeepScope) => void }) {
+  const [scope, setScope] = useState<DeepScope>('unchecked');
+  const st = scan.value;
+  const eng = st.phases.engagement;
+  const ctx = { now: Date.now(), engagementScanned: eng.status === 'done' && eng.fetched > 0, postsChecked: eng.fetched };
+  const count = (x: DeepScope) => deepCandidates(accounts.value, x, settings.value.scoring, ctx).length;
+  const counts = Object.fromEntries(SCOPES.map((x) => [x.id, count(x.id)])) as Record<DeepScope, number>;
+  return (
+    <Sheet
+      title="Deep check again"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" class="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" class="btn btn--primary" disabled={!counts[scope]} onClick={() => onStart(scope)}>
+            Check {counts[scope].toLocaleString()}
+          </button>
+        </>
+      }
+    >
+      <div class="choices" role="radiogroup" aria-label="Who to check">
+        {SCOPES.map((x) => (
+          <button type="button" role="radio" aria-checked={scope === x.id} class="choice" onClick={() => setScope(x.id)}>
+            <span class="choice__dot" aria-hidden="true" />
+            <span class="choice__text">
+              <strong>
+                {x.title} <span class="tabnum muted">· {counts[x.id].toLocaleString()}</span>
+              </strong>
+              <span>{x.desc}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <p class="explain">Accounts you removed or unfollowed, and accounts waiting in a removal run, are skipped. They would only cost requests.</p>
+    </Sheet>
+  );
+}
+
+const WHAT: Record<ScanPhase, string> = { followers: 'Followers', following: 'Following', engagement: 'Engagement', profiles: 'Deep check' };
+
+function PastScans() {
+  const [list, setList] = useState<ScanRecord[] | null>(null);
+  useEffect(() => {
+    const load = () =>
+      void scanHistory()
+        .then((saved) => {
+          // scans from before the history was kept: the last one is still in the scan state
+          const p = scan.value.phases;
+          if (saved.length || !p.profiles.finishedAt || !p.profiles.fetched) return setList(saved);
+          const done = (['followers', 'following', 'engagement', 'profiles'] as const).filter((x) => p[x].status === 'done');
+          setList([
+            {
+              startedAt: Math.min(...done.map((x) => p[x].startedAt ?? p.profiles.startedAt ?? 0)),
+              finishedAt: p.profiles.finishedAt,
+              phases: done,
+              followers: p.followers.status === 'done' ? p.followers.fetched : undefined,
+              following: p.following.status === 'done' ? p.following.fetched : undefined,
+              postsRead: p.engagement.status === 'done' ? p.engagement.fetched : undefined,
+              profilesChecked: p.profiles.fetched,
+            },
+          ]);
+        })
+        .catch(() => setList([]));
+    load();
+    return bus.on('scan:history', load);
+  }, []);
+  if (!list?.length) return null;
+  return (
+    <Card title="Past scans">
+      <ul class="scanlog">
+        {list.slice(0, 20).map((r) => (
+          <li>
+            <div class="scanlog__main">
+              <strong>{fmtDate(r.finishedAt)}</strong>
+              <span class="muted"> · {r.phases.length === 4 ? 'Full scan' : r.phases.map((p) => WHAT[p]).join(', ')}</span>
+              <div class="scanlog__nums tabnum">
+                {r.followers != null && <span><Num n={r.followers} /> followers</span>}
+                {r.following != null && <span><Num n={r.following} /> following</span>}
+                {r.postsRead != null && <span><Num n={r.postsRead} /> posts read</span>}
+                {r.profilesChecked != null && <span><Num n={r.profilesChecked} /> profiles checked</span>}
+              </div>
+            </div>
+            {!!r.profilesChecked && (
+              <button
+                type="button"
+                class="btn btn--sm"
+                onClick={() => {
+                  showChecked(r.startedAt, r.finishedAt);
+                  route.value = 'review';
+                }}
+              >
+                Show in Review
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
 
 const STATUS_TEXT: Record<ScanPhaseState['status'], string> = {
   idle: 'Not started',
@@ -81,6 +192,11 @@ function Step({ i, id, title, desc }: { i: number; id: ScanPhase; title: string;
             Instagram did not let the app read: {p.missed.join(', ')}. People you only know that way are not protected, so check the list before removing anyone.
           </p>
         ) : null}
+        {id === 'profiles' && p.status === 'done' && total === 0 && (
+          <p class="step__note">
+            Nobody new to check: every likely ghost was already checked. Use Deep check again to check more accounts or read them again.
+          </p>
+        )}
         {p.error && <p class="step__note step__note--danger">{ERROR_TEXT[p.error] ?? p.error}</p>}
         {p.error && p.errorDetail && <p class="step__note">{p.errorDetail}</p>}
       </div>
@@ -146,9 +262,9 @@ export function ScanScreen() {
   const started = Object.values(st.phases).some((p) => p.status !== 'idle');
   const s = () => svc().scanner;
 
-  const [ask, setAsk] = useState<'' | 'all' | 'lists'>('');
+  const [ask, setAsk] = useState<'' | 'all' | 'lists' | 'deep'>('');
   const canKeep = canKeepPrevious(st);
-  const start = (phases?: ScanPhase[]) => void attempt('Scan stopped', () => s().start(phases));
+  const start = (phases?: ScanPhase[], profileScope?: DeepScope) => void attempt('Scan stopped', () => s().start(phases, { profileScope }));
 
   return (
     <div class="screen">
@@ -207,6 +323,11 @@ export function ScanScreen() {
                 <button type="button" class="btn" onClick={() => (started ? setAsk('lists') : start(LISTS))}>
                   {started ? 'Refresh lists' : 'Lists only'}
                 </button>
+                {accounts.value.length > 0 && (
+                  <button type="button" class="btn" onClick={() => setAsk('deep')}>
+                    <Icon name="retry" size={18} /> Deep check again
+                  </button>
+                )}
               </>
             )}
             {canKeep && (
@@ -226,7 +347,17 @@ export function ScanScreen() {
           )}
         </Card>
 
-        {ask && (
+        {ask === 'deep' && (
+          <DeepSheet
+            onClose={() => setAsk('')}
+            onStart={(scope) => {
+              setAsk('');
+              start(['profiles'], scope);
+            }}
+          />
+        )}
+
+        {ask && ask !== 'deep' && (
           <Sheet
             title={ask === 'all' ? 'Scan everything again?' : 'Read your lists again?'}
             onClose={() => setAsk('')}
@@ -256,6 +387,8 @@ export function ScanScreen() {
             </p>
           </Sheet>
         )}
+
+        <PastScans />
 
         <Card title="Deep check speed">
           <DeepSpeed />

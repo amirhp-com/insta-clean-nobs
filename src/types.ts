@@ -215,6 +215,24 @@ export interface ScanPhaseState {
   finishedAt?: number;
 }
 
+/** suspects: likely ghosts not checked yet; unchecked: everyone not checked yet; all: everyone, read again */
+export type DeepScope = 'suspects' | 'unchecked' | 'all';
+
+/** one finished scan, kept so its numbers and the accounts it checked can be looked at later */
+export interface ScanRecord {
+  startedAt: number;
+  finishedAt: number;
+  phases: ScanPhase[];
+  followers?: number;
+  following?: number;
+  /** posts whose likes or comments were read */
+  postsRead?: number;
+  /** profiles the deep check read in this scan */
+  profilesChecked?: number;
+  profileScope?: DeepScope;
+  missed?: string[];
+}
+
 export interface ScanState {
   /** phases of the current scan, so it can be resumed after a reload */
   wanted?: ScanPhase[];
@@ -224,6 +242,8 @@ export interface ScanState {
   resumeAt?: number;
   /** ids queued for the deep profile check */
   profileQueue: UserId[];
+  /** who the current deep check covers */
+  profileScope?: DeepScope;
   lastFullScanAt?: number;
   /** the finished phases a new scan replaced, so it can be called off */
   previous?: Partial<Record<ScanPhase, ScanPhaseState>>;

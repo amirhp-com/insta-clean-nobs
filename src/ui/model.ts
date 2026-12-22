@@ -3,7 +3,7 @@ import type { Account, ActionType, PacingPreset, PacingSettings, Run, ScoreResul
 import { PACING_PRESETS } from '../defaults';
 import { fmtCount } from '../util';
 
-export type TabId = 'ghosts' | 'notBack' | 'iDont' | 'followers' | 'following' | 'kept';
+export type TabId = 'ghosts' | 'notBack' | 'iDont' | 'followers' | 'following' | 'all' | 'kept';
 export type SortId = 'score' | 'newest' | 'oldest' | 'posts' | 'lastPost' | 'followers';
 export type MainAction = 'remove_follower' | 'unfollow' | 'block';
 
@@ -13,6 +13,7 @@ export const TABS: { id: TabId; label: string; hint: string }[] = [
   { id: 'iDont', label: 'I don’t follow back', hint: 'They follow you, you don’t follow them.' },
   { id: 'followers', label: 'All followers', hint: 'Everyone who follows you.' },
   { id: 'following', label: 'All following', hint: 'Everyone you follow.' },
+  { id: 'all', label: 'Everyone', hint: 'Followers and the accounts you follow, together.' },
   { id: 'kept', label: 'Kept', hint: 'Accounts on your keep list. They are never suggested.' },
 ];
 
@@ -41,6 +42,9 @@ export interface Filters {
   postsMax: number | null;
   /** no post for at least this many years (never posted counts) */
   quietYears: number | null;
+  /** only accounts the deep check read in this time span (one scan) */
+  checkedFrom: number | null;
+  checkedTo: number | null;
   scoreMin: number;
   scoreMax: number;
   checked: 'any' | 'checked' | 'unchecked';
@@ -60,6 +64,8 @@ export const EMPTY_FILTERS: Filters = {
   followingMax: null,
   postsMax: null,
   quietYears: null,
+  checkedFrom: null,
+  checkedTo: null,
   scoreMin: 0,
   scoreMax: 100,
   checked: 'any',
@@ -93,6 +99,7 @@ export function activeFilterLabels(f: Filters): { label: string; clear: Partial<
     const v = f[k];
     if (v != null) out.push({ label: NUM_FILTERS[k](v), clear: { [k]: null } });
   }
+  if (f.checkedFrom != null) out.push({ label: `Checked in the scan of ${fmtTime(f.checkedFrom)}`, clear: { checkedFrom: null, checkedTo: null } });
   if (f.scoreMin > 0 || f.scoreMax < 100) out.push({ label: `Score ${f.scoreMin}–${f.scoreMax}`, clear: { scoreMin: 0, scoreMax: 100 } });
   if (f.checked !== 'any') out.push({ label: f.checked === 'checked' ? 'Ticked only' : 'Not ticked', clear: { checked: 'any' } });
   return out;
@@ -117,12 +124,13 @@ export function inTab(a: Account, r: ScoreResult, tab: TabId): boolean {
     case 'iDont': return a.followsMe && !a.iFollow;
     case 'followers': return a.followsMe;
     case 'following': return a.iFollow;
+    case 'all': return a.followsMe || a.iFollow;
     case 'kept': return a.kept;
   }
 }
 
 export function tabCounts(accounts: Account[], scores: Map<string, ScoreResult>): Record<TabId, number> {
-  const c: Record<TabId, number> = { ghosts: 0, notBack: 0, iDont: 0, followers: 0, following: 0, kept: 0 };
+  const c: Record<TabId, number> = { ghosts: 0, notBack: 0, iDont: 0, followers: 0, following: 0, all: 0, kept: 0 };
   for (const a of accounts) {
     const r = scoreOf(scores, a.id);
     for (const t of TABS) if (inTab(a, r, t.id)) c[t.id]++;
@@ -173,6 +181,7 @@ export function filterAccounts(accounts: Account[], scores: Map<string, ScoreRes
     if (f.noName && a.fullName.trim()) continue;
     if (f.noPosts && a.profile?.posts !== 0) continue;
     if (!numbersMatch(a, f, now)) continue;
+    if (f.checkedFrom != null && (!a.profileCheckedAt || a.profileCheckedAt < f.checkedFrom || a.profileCheckedAt > (f.checkedTo ?? Infinity))) continue;
     if (f.noPhoto && !a.defaultPic) continue;
     if (f.private && !a.isPrivate) continue;
     if (f.neverEngaged && interacted(a)) continue;

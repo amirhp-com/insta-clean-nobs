@@ -68,7 +68,7 @@ const saved = ((): { filters?: Partial<Filters>; group?: GroupId } => {
 })();
 const remember = () => {
   try {
-    localStorage.setItem(SAVED, JSON.stringify({ filters: { ...filters.value, checked: 'any' }, group: group.value }));
+    localStorage.setItem(SAVED, JSON.stringify({ filters: { ...filters.value, checked: 'any', checkedFrom: null, checkedTo: null }, group: group.value }));
   } catch {
     // private mode: just not remembered
   }
@@ -103,6 +103,13 @@ const filtered = computed(() =>
   }),
 );
 filters.value = { ...EMPTY_FILTERS, ...(saved.filters ?? {}), checked: 'any' };
+
+/** jump here from a past scan: everyone its deep check read, in every list */
+export function showChecked(from: number, to: number): void {
+  tab.value = 'all';
+  text.value = '';
+  setFilters({ ...EMPTY_FILTERS, checkedFrom: from, checkedTo: to });
+}
 
 const groups = computed(() => groupAccounts(filtered.value, scores.value, group.value));
 const rows = computed<Item[]>(() => {

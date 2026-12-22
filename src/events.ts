@@ -1,5 +1,5 @@
 import { Emitter } from './util';
-import type { Run, QueueItem, ScanState } from './types';
+import type { Run, QueueItem, ScanRecord, ScanState } from './types';
 
 export type AlertLevel = 'info' | 'warn' | 'error' | 'success';
 
@@ -7,6 +7,7 @@ export type AlertLevel = 'info' | 'warn' | 'error' | 'success';
 export interface AppEvents extends Record<string, unknown> {
   'scan:state': ScanState;
   'scan:done': ScanState;
+  'scan:history': ScanRecord;
   'run:state': Run;
   'run:item': { run: Run; item: QueueItem };
   'run:done': Run;

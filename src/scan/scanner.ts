@@ -1,5 +1,5 @@
 import { IgError } from '../types';
-import type { Account, IgApi, PacingSettings, ScanPhase, ScanState, UserId } from '../types';
+import type { Account, DeepScope, IgApi, PacingSettings, ScanPhase, ScanRecord, ScanState, ScoreConfig, UserId } from '../types';
 import { db, getScanState, getSettings, kvGet, kvSet, saveScanState, upsertAccounts } from '../store/db';
 import { bus } from '../events';
 import { rand, sleep as realSleep } from '../util';
@@ -44,8 +44,11 @@ interface EngagementCursor {
   post: number;
   dmCursor?: string;
   dmPages: number;
-  /** posts whose likes could be read */
+  /** posts whose likes or comments could be read */
   read?: number;
+  /** parts given up on after failing on several posts in a row */
+  noLikes?: boolean;
+  noComments?: boolean;
   missed?: string[];
 }
 
@@ -100,6 +103,35 @@ export const lastPostGap = (p: PacingSettings): [number, number] => [
   Math.min(p.scanDelayMs[1], p.profileDelaySec[1] * 1000),
 ];
 
+const KV_HISTORY = 'scan:history';
+const HISTORY_MAX = 100;
+
+/** finished scans, newest first */
+export const scanHistory = (): Promise<ScanRecord[]> => kvGet<ScanRecord[]>(KV_HISTORY, []);
+
+/** ids waiting in an active, real remove or block run */
+async function soonGone(): Promise<Set<UserId>> {
+  const runs = (await db.runs.where('status').anyOf(['queued', 'running', 'paused']).toArray()).filter(
+    (r) => !r.dryRun && (r.type === 'remove_follower' || r.type === 'block'),
+  );
+  const out = new Set<UserId>();
+  for (const r of runs) for (const i of await db.items.where('[runId+status]').equals([r.id, 'pending']).toArray()) out.add(i.userId);
+  return out;
+}
+
+/** ids the deep check would read for this scope, newest followers first */
+export function deepCandidates(all: Account[], scope: DeepScope, cfg: ScoreConfig, ctx: ScoreContext): UserId[] {
+  const mine = all.filter((a) => a.followsMe || a.iFollow);
+  mine.sort((a, b) => (a.followerIndex ?? Infinity) - (b.followerIndex ?? Infinity));
+  const pick =
+    scope === 'all'
+      ? mine
+      : scope === 'unchecked'
+        ? mine.filter((a) => !a.profile && a.profileError !== 'not_found' && a.profileError !== 'username_changed')
+        : mine.filter((a) => (!a.profileCheckedAt || ctx.now - a.profileCheckedAt > PROFILE_RECHECK_MS) && needsDeepCheck(a, cfg, ctx));
+  return pick.map((a) => a.id);
+}
+
 const order = (phases: ScanPhase[]): ScanPhase[] => SCAN_PHASES.filter((p) => phases.includes(p));
 
 /**
@@ -120,6 +152,8 @@ export class Scanner {
   private requests = 0;
   private hits = 0;
   private refreshViewer = false;
+  /** scope asked for by the last start() */
+  private scope?: DeepScope;
   /** aborts only the current cooldown wait */
   private waitCtrl: AbortController | null = null;
 
@@ -132,8 +166,9 @@ export class Scanner {
   }
 
   /** start or continue; phases default to all four */
-  async start(phases: ScanPhase[] = SCAN_PHASES): Promise<void> {
+  async start(phases: ScanPhase[] = SCAN_PHASES, opts: { profileScope?: DeepScope } = {}): Promise<void> {
     if (this.loop) return this.loop;
+    this.scope = opts.profileScope;
     const wanted = order(phases);
     this.lastPhases = wanted;
     const ctrl = new AbortController();
@@ -271,7 +306,10 @@ export class Scanner {
     if (!inProgress) {
       this.st.previous = Object.fromEntries(phases.map((p) => [p, this.st.phases[p]]));
       for (const p of phases) this.st.phases[p] = { phase: p, status: 'idle', fetched: 0 };
-      if (phases.includes('profiles')) this.st.profileQueue = [];
+      if (phases.includes('profiles')) {
+        this.st.profileQueue = [];
+        this.st.profileScope = this.scope ?? 'suspects';
+      }
     }
     this.st.wanted = phases;
     this.refreshViewer = !inProgress || !this.st.viewer;
@@ -289,6 +327,7 @@ export class Scanner {
         this.st.lastFullScanAt = this.now();
       }
       await this.persist();
+      await this.record(phases);
       bus.emit('scan:done', structuredClone(this.st));
     } catch (e) {
       const ps = current ? this.st.phases[current] : undefined;
@@ -490,8 +529,11 @@ export class Scanner {
       await this.saveCursor(c);
     }
     const want = (await getSettings()).scoring.engagementPosts;
-    const miss = (what: string) => {
-      c.missed = [...new Set([...(c.missed ?? []), what])];
+    // what Instagram answered goes along, so an unreadable part can be told from a retired one
+    const miss = (what: string, e?: unknown) => {
+      const why = describe(e);
+      const entry = why ? `${what} (${why})` : what;
+      c.missed = [...(c.missed ?? []).filter((x) => x !== what && !x.startsWith(`${what} (`)), entry];
     };
 
     if (c.step === 'media') {
@@ -503,7 +545,7 @@ export class Scanner {
         } catch (e) {
           if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
           console.warn('[icn] could not read my posts', e);
-          if (!c.media.length) miss('likes and comments');
+          if (!c.media.length) miss('likes and comments', e);
           break;
         }
         this.guard(signal);
@@ -520,40 +562,61 @@ export class Scanner {
     }
 
     if (c.step === 'posts') {
-      let odd = 0;
-      while (c.post < c.media.length) {
+      // likes and comments are read on their own: one failing does not cost the other
+      let oddLikes = 0;
+      let oddComments = 0;
+      while (c.post < c.media.length && !(c.noLikes && c.noComments)) {
         const m = c.media[c.post];
         const hits = new Map<UserId, Hit>();
+        let got = false;
         // a post is applied in one go, so a resume never counts it twice
-        try {
-          await this.pace(signal);
-          for (const u of await this.api.likers(m.id)) touch(hits, u.id, m.takenAt).likes++;
-          this.guard(signal);
-          await this.ok();
-          c.read = (c.read ?? 0) + 1;
-          odd = -1;
-          let next: string | undefined;
-          let pages = 0;
-          do {
+        if (!c.noLikes) {
+          try {
             await this.pace(signal);
-            const page = await this.api.comments(m.id, next);
+            for (const u of await this.api.likers(m.id)) touch(hits, u.id, m.takenAt).likes++;
             this.guard(signal);
-            for (const cm of page.items) touch(hits, cm.user.id, cm.at).comments++;
-            next = page.next;
-          } while (next && ++pages < COMMENT_PAGE_CAP);
-        } catch (e) {
-          // a deleted post or an odd answer only costs us that post
-          if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
+            await this.ok();
+            got = true;
+            oddLikes = 0;
+          } catch (e) {
+            // a deleted post or an odd answer only costs us that post
+            if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
+            if (++oddLikes >= MAX_ODD) {
+              c.noLikes = true;
+              miss('likes', e);
+            }
+          }
         }
+        if (!c.noComments) {
+          try {
+            let next: string | undefined;
+            let pages = 0;
+            do {
+              await this.pace(signal);
+              const page = await this.api.comments(m.id, next);
+              this.guard(signal);
+              for (const cm of page.items) touch(hits, cm.user.id, cm.at).comments++;
+              next = page.next;
+            } while (next && ++pages < COMMENT_PAGE_CAP);
+            await this.ok();
+            got = true;
+            oddComments = 0;
+          } catch (e) {
+            if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
+            if (++oddComments >= MAX_ODD) {
+              c.noComments = true;
+              miss('comments', e);
+            }
+          }
+        }
+        if (got) c.read = (c.read ?? 0) + 1;
         await this.applyHits(hits, viewerId);
         c.post++;
-        ps.fetched = c.post;
+        ps.fetched = c.read ?? 0;
         await this.saveCursor(c);
-        if (++odd >= MAX_ODD) break;
       }
       // "never engaged" counts only the posts that were really read
       ps.fetched = c.read ?? 0;
-      if (c.media.length && !c.read) miss('likes and comments');
       c.step = 'stories';
       await this.saveCursor(c);
     }
@@ -568,7 +631,7 @@ export class Scanner {
         await this.ok();
       } catch (e) {
         if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
-        miss('story viewers');
+        miss('story viewers', e);
       }
       await this.applyHits(hits, viewerId);
       c.step = 'dms';
@@ -583,7 +646,7 @@ export class Scanner {
           page = await this.api.dmThreads(c.dmCursor);
         } catch (e) {
           if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
-          miss('DM threads');
+          miss('DM threads', e);
           break;
         }
         this.guard(signal);
@@ -633,12 +696,9 @@ export class Scanner {
       const t = this.now();
       const eng = this.st.phases.engagement;
       const ctx: ScoreContext = { now: t, engagementScanned: eng.status === 'done' && eng.fetched > 0, postsChecked: eng.status === 'done' ? eng.fetched : 0 };
-      const all = await db.accounts.toArray();
-      all.sort((a, b) => (a.followerIndex ?? Infinity) - (b.followerIndex ?? Infinity));
-      this.st.profileQueue = all
-        .filter((a) => (a.followsMe || a.iFollow) && (!a.profileCheckedAt || t - a.profileCheckedAt > PROFILE_RECHECK_MS))
-        .filter((a) => needsDeepCheck(a, settings.scoring, ctx))
-        .map((a) => a.id);
+      // accounts already waiting in a removal run would only cost a request
+      const leaving = await soonGone();
+      this.st.profileQueue = deepCandidates(await db.accounts.toArray(), this.st.profileScope ?? 'suspects', settings.scoring, ctx).filter((id) => !leaving.has(id));
       ps.total = this.st.profileQueue.length;
       ps.fetched = 0;
       await this.persist();
@@ -657,7 +717,8 @@ export class Scanner {
       first = false;
       const id = this.st.profileQueue[0];
       const acc = await db.accounts.get(id);
-      if (acc) {
+      // removed or unfollowed since the list was made: nothing to check
+      if (acc && (acc.followsMe || acc.iFollow)) {
         const t = this.now();
         let patch: (Partial<Account> & { id: string }) | null = null;
         try {
@@ -737,6 +798,26 @@ export class Scanner {
       ps.error = undefined;
       await this.persist();
     }
+  }
+
+  /** keep the numbers of a finished scan */
+  private async record(phases: ScanPhase[]): Promise<void> {
+    const ps = this.st.phases;
+    const starts = phases.map((p) => ps[p].startedAt).filter((x): x is number => !!x);
+    const rec: ScanRecord = {
+      startedAt: starts.length ? Math.min(...starts) : this.now(),
+      finishedAt: this.now(),
+      phases,
+      followers: phases.includes('followers') ? ps.followers.fetched : undefined,
+      following: phases.includes('following') ? ps.following.fetched : undefined,
+      postsRead: phases.includes('engagement') ? ps.engagement.fetched : undefined,
+      profilesChecked: phases.includes('profiles') ? ps.profiles.fetched : undefined,
+      profileScope: phases.includes('profiles') ? this.st.profileScope : undefined,
+      missed: ps.engagement.missed && phases.includes('engagement') ? ps.engagement.missed : undefined,
+    };
+    const list = await kvGet<ScanRecord[]>(KV_HISTORY, []);
+    await kvSet(KV_HISTORY, [rec, ...list].slice(0, HISTORY_MAX));
+    bus.emit('scan:history', rec);
   }
 
   private async profileChecksToday(): Promise<number> {
