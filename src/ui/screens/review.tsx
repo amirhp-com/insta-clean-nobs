@@ -400,6 +400,15 @@ function FilterPanel() {
           <Limit label="Following, at most" {...num('followingMax')} />
           <Limit label="Posts, at most" {...num('postsMax')} />
           <Limit label="No post for at least" suffix="years" {...num('quietYears')} />
+          <Limit label="Following ÷ followers" suffix="×" {...num('ratioMin')} />
+        </div>
+        <div class="pills">
+          {[1000, 2000, 3000, 4000, 5000].map((n) => (
+            <button type="button" class="pill" aria-pressed={f.followingMin === n} onClick={() => set({ followingMin: f.followingMin === n ? null : n })}>
+              {f.followingMin === n && <Icon name="check" size={14} />}
+              Following {n / 1000}K+
+            </button>
+          ))}
         </div>
         <p class="explain">Empty means no limit. Number filters only match accounts the deep check has read.</p>
       </div>

@@ -101,6 +101,9 @@ describe('review model', () => {
     expect(run({ followersMax: 100 })).toEqual(['b']);
     expect(run({ quietYears: 5 })).toEqual(['b', 'a']);
     expect(run({ postsMax: 30, followersMin: 100 })).toEqual(['a']);
+    expect(run({ lopsided: true })).toEqual(['b', 'a']);
+    expect(run({ ratioMin: 100 })).toEqual(['b']);
+    expect(run({ noBio: true })).toEqual(['b', 'a', 'c']);
     expect(activeFilterLabels({ ...EMPTY_FILTERS, followingMin: 1000, noName: true }).map((x) => x.label)).toEqual(['No name', 'Following 1K+']);
 
     const all = filterAccounts(people, sc, q, now);

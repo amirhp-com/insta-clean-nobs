@@ -29,6 +29,9 @@ export const SORTS: { id: SortId; label: string }[] = [
 export interface Filters {
   botName: boolean;
   noName: boolean;
+  noBio: boolean;
+  /** follows at least five times as many accounts as follow them */
+  lopsided: boolean;
   noPhoto: boolean;
   noPosts: boolean;
   private: boolean;
@@ -42,6 +45,8 @@ export interface Filters {
   postsMax: number | null;
   /** no post for at least this many years (never posted counts) */
   quietYears: number | null;
+  /** following divided by followers, at least */
+  ratioMin: number | null;
   /** only accounts the deep check read in this time span (one scan) */
   checkedFrom: number | null;
   checkedTo: number | null;
@@ -53,12 +58,15 @@ export interface Filters {
 export const EMPTY_FILTERS: Filters = {
   botName: false,
   noName: false,
+  noBio: false,
+  lopsided: false,
   noPhoto: false,
   noPosts: false,
   private: false,
   neverEngaged: false,
   gone: false,
   followersMin: null,
+  ratioMin: null,
   followersMax: null,
   followingMin: null,
   followingMax: null,
@@ -71,9 +79,11 @@ export const EMPTY_FILTERS: Filters = {
   checked: 'any',
 };
 
-export const FLAG_FILTERS: { key: 'botName' | 'noName' | 'noPhoto' | 'noPosts' | 'private' | 'neverEngaged' | 'gone'; label: string }[] = [
+export const FLAG_FILTERS: { key: 'botName' | 'noName' | 'noBio' | 'lopsided' | 'noPhoto' | 'noPosts' | 'private' | 'neverEngaged' | 'gone'; label: string }[] = [
   { key: 'botName', label: 'Bot-like username' },
   { key: 'noName', label: 'No name' },
+  { key: 'noBio', label: 'No bio' },
+  { key: 'lopsided', label: 'Following 5× followers' },
   { key: 'noPhoto', label: 'No photo' },
   { key: 'noPosts', label: 'No posts' },
   { key: 'private', label: 'Private' },
@@ -81,7 +91,7 @@ export const FLAG_FILTERS: { key: 'botName' | 'noName' | 'noPhoto' | 'noPosts' |
   { key: 'gone', label: 'Gone' },
 ];
 
-export type NumFilterKey = 'followersMin' | 'followersMax' | 'followingMin' | 'followingMax' | 'postsMax' | 'quietYears';
+export type NumFilterKey = 'followersMin' | 'followersMax' | 'followingMin' | 'followingMax' | 'postsMax' | 'quietYears' | 'ratioMin';
 export const NUM_FILTERS: Record<NumFilterKey, (n: number) => string> = {
   followersMin: (n) => `${fmtCount(n)}+ followers`,
   followersMax: (n) => `≤ ${fmtCount(n)} followers`,
@@ -89,6 +99,7 @@ export const NUM_FILTERS: Record<NumFilterKey, (n: number) => string> = {
   followingMax: (n) => `Following ≤ ${fmtCount(n)}`,
   postsMax: (n) => `≤ ${fmtCount(n)} posts`,
   quietYears: (n) => `No post in ${n}+ yr`,
+  ratioMin: (n) => `Following ${n}× followers or more`,
 };
 
 /** one short label per active filter, for the chips above the list */
@@ -151,12 +162,19 @@ const newestKey = (a: Account): number =>
   a.followedMeAt ? -a.followedMeAt : a.followerIndex ?? (a.iFollowedAt ? -a.iFollowedAt : a.followingIndex ?? BIG);
 
 const YEAR_MS = 365.25 * 86400000;
+export const LOPSIDED_RATIO = 5;
+/** below this, following a few hundred more than follow you is normal */
+const LOPSIDED_MIN = 300;
 
 function numbersMatch(a: Account, f: Filters, now: number): boolean {
-  const { followersMin, followersMax, followingMin, followingMax, postsMax, quietYears } = f;
-  if (followersMin == null && followersMax == null && followingMin == null && followingMax == null && postsMax == null && quietYears == null) return true;
+  const { followersMin, followersMax, followingMin, followingMax, postsMax, quietYears, ratioMin } = f;
+  if (followersMin == null && followersMax == null && followingMin == null && followingMax == null && postsMax == null && quietYears == null && ratioMin == null && !f.noBio && !f.lopsided) return true;
   const p = a.profile;
   if (!p || isGone(a)) return false;
+  if (f.noBio && (p.bio.trim() || p.externalUrl.trim())) return false;
+  const ratio = p.following / Math.max(1, p.followers);
+  if (f.lopsided && (p.following < LOPSIDED_MIN || ratio < LOPSIDED_RATIO)) return false;
+  if (ratioMin != null && ratio < ratioMin) return false;
   if (followersMin != null && p.followers < followersMin) return false;
   if (followersMax != null && p.followers > followersMax) return false;
   if (followingMin != null && p.following < followingMin) return false;
