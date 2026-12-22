@@ -429,8 +429,8 @@ export function attachTelegram(scheduler: Scheduler): () => void {
       const t0 = clock.now();
       try {
         const offset = await kvGet<number>(OFFSET_KEY, 0);
+        // a working poll says nothing about sending, so it leaves the "unreachable" note alone
         const ups = await rawCall<Update[]>(c.token, 'getUpdates', { offset, timeout: 25, allowed_updates: ['message'] });
-        alerted = false;
         for (const u of ups) {
           if (gen !== pollGen) break;
           await kvSet(OFFSET_KEY, u.update_id + 1);
