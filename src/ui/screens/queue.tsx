@@ -157,6 +157,18 @@ function CurrentRun({ run }: { run: Run }) {
           <button type="button" class="btn" onClick={() => setConfirmStop(true)}>
             <Icon name="stop" size={18} /> Stop
           </button>
+          {run.skipped > 0 && (
+            <button
+              type="button"
+              class="btn"
+              onClick={async () => {
+                const n = await attempt('Could not retry', () => sch().retryFailed(run.id, { skipped: true }));
+                if (n != null) toast('info', n ? `${n} skipped ${n === 1 ? 'item' : 'items'} queued again` : 'Nothing to retry', n ? undefined : 'The skipped ones were handled by another run.');
+              }}
+            >
+              <Icon name="retry" size={18} /> Retry skipped
+            </button>
+          )}
           {run.failed > 0 && (
             <button
               type="button"

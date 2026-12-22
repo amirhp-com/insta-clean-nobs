@@ -512,6 +512,9 @@ describe('Scheduler', () => {
       if (userId === 'a' && bTries++ < 2) throw new IgError('network', 'offline');
       if (userId === 'b') throw new IgError('network', 'offline');
       if (userId === 'c') throw new IgError('not_found', 'gone', 404);
+    }, (id) => {
+      if (id === 'c') throw new IgError('not_found', 'gone', 404);
+      return { following: false, followedBy: false, blocking: false, outgoingRequest: false };
     });
     const s = make(api, clock);
     const run = await s.createRun('unfollow', targets('a', 'b', 'c', 'd'));
@@ -524,6 +527,60 @@ describe('Scheduler', () => {
       ['done', 1],
     ]);
     expect(await db.runs.get(run.id)).toMatchObject({ done: 2, failed: 1, skipped: 1 });
+  });
+
+  it('looks again after "not found": done already, a refusal, or really gone', async () => {
+    const clock = fakeClock();
+    let refuse = true;
+    const { api } = fakeApi(
+      clock,
+      (_t, userId) => {
+        if (userId === 'a' || userId === 'c' || (userId === 'b' && refuse)) throw new IgError('not_found', 'Not found', 404);
+      },
+      (id) => {
+        if (id === 'c') throw new IgError('not_found', 'gone', 404);
+        if (id === 'b' && refuse) {
+          // still follows: Instagram refused; it takes it the next time
+          refuse = false;
+          return { following: false, followedBy: true, blocking: false, outgoingRequest: false };
+        }
+        return { following: false, followedBy: false, blocking: false, outgoingRequest: false };
+      },
+    );
+    const states = listen('run:state');
+    const s = make(api, clock);
+    const run = await s.createRun('remove_follower', targets('a', 'b', 'c'));
+    await runToIdle(s);
+    expect(states.some((r) => r.status === 'paused' && /not found/.test(r.pauseReason ?? '') && !!r.resumeAt)).toBe(true);
+    const items = await s.items(run.id);
+    expect(items.map((i) => i.status)).toEqual(['done', 'done', 'skipped']);
+    expect(items[0].error).toBe('Already done on Instagram');
+    expect(await db.runs.get(run.id)).toMatchObject({ status: 'done', done: 2, skipped: 1 });
+  });
+
+  it('queues skipped items again, but not the ones another run handled', async () => {
+    const clock = fakeClock();
+    let gone = true;
+    const { api } = fakeApi(
+      clock,
+      (_t, userId) => {
+        if (userId === 'b' && gone) throw new IgError('not_found', 'Not found', 404);
+      },
+      (id) => {
+        if (id === 'b' && gone) throw new IgError('not_found', 'gone', 404);
+        return { following: false, followedBy: true, blocking: false, outgoingRequest: false };
+      },
+    );
+    const s = make(api, clock);
+    await s.createRun('remove_follower', targets('a'));
+    await runToIdle(s);
+    const run = await s.createRun('remove_follower', targets('a', 'b'));
+    await s.whenIdle();
+    expect((await s.items(run.id)).map((i) => i.status)).toEqual(['skipped', 'skipped']);
+    gone = false;
+    expect(await s.retrySkippedEverywhere()).toBe(1);
+    await s.whenIdle();
+    expect((await s.items(run.id)).map((i) => i.status)).toEqual(['skipped', 'done']);
   });
 
   it('undo creates reverse runs grouped by action', async () => {

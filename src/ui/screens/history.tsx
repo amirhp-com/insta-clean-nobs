@@ -42,7 +42,7 @@ function ExportButtons({ runId }: { runId?: string }) {
 function RunDetail({ run }: { run: Run }) {
   const [items, setItems] = useState<QueueItem[] | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [show, setShow] = useState<'all' | 'done' | 'failed'>('all');
+  const [show, setShow] = useState<'all' | 'done' | 'failed' | 'skipped'>('all');
   const [confirm, setConfirm] = useState<string[] | null>(null);
 
   const load = () =>
@@ -114,6 +114,25 @@ function RunDetail({ run }: { run: Run }) {
             run.
           </p>
         )}
+        {!run.dryRun && (run.skipped > 0 || run.failed > 0) && (
+          <div class="btn-row btn-row--tight">
+            <button
+              type="button"
+              class="btn"
+              onClick={async () => {
+                const n = await attempt('Could not retry', () => svc().scheduler.retryFailed(run.id, { skipped: true }));
+                if (n == null) return;
+                if (!n) toast('info', 'Nothing to retry', 'The skipped ones were handled by another run.');
+                else {
+                  toast('success', `${n.toLocaleString()} queued again`, 'They run at your speed settings. Follow them in Queue.');
+                  await loadRuns().catch(() => {});
+                }
+              }}
+            >
+              <Icon name="retry" size={18} /> Retry skipped and failed
+            </button>
+          </div>
+        )}
         <ExportButtons runId={run.id} />
       </Card>
 
@@ -127,6 +146,7 @@ function RunDetail({ run }: { run: Run }) {
               { value: 'all', label: 'All' },
               { value: 'done', label: 'Done' },
               { value: 'failed', label: 'Failed' },
+              { value: 'skipped', label: 'Skipped' },
             ]}
           />
           <span class="listbar__actions">
@@ -267,7 +287,29 @@ export function HistoryScreen() {
           <RunDetail run={run} />
         ) : runs.value.length ? (
           <>
-            <Card title="Runs" actions={<ExportButtons />}>
+            <Card
+              title="Runs"
+              actions={
+                <span class="btn-row btn-row--tight">
+                  <button
+                    type="button"
+                    class="btn btn--sm"
+                    onClick={async () => {
+                      const n = await attempt('Could not retry', () => svc().scheduler.retrySkippedEverywhere());
+                      if (n == null) return;
+                      if (!n) toast('info', 'Nothing to retry', 'Every skipped item was handled by another run.');
+                      else {
+                        toast('success', `${n.toLocaleString()} skipped ${n === 1 ? 'item' : 'items'} queued again`, 'Follow them in Queue.');
+                        await loadRuns().catch(() => {});
+                      }
+                    }}
+                  >
+                    <Icon name="retry" size={16} /> Retry all skipped
+                  </button>
+                  <ExportButtons />
+                </span>
+              }
+            >
               <ul class="runlist">
                 {runs.value.map((r) => (
                   <RunListItem key={r.id} run={r} onOpen={() => (historyRun.value = r.id)} />

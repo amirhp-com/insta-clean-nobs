@@ -7,6 +7,7 @@ import {
   type FriendshipStatus,
   type IgApi,
   type IgErrorKind,
+  type ItemStatus,
   type PacingSettings,
   type QueueItem,
   type Run,
@@ -91,6 +92,9 @@ const PAUSE_REASON: Partial<Record<IgErrorKind, string>> = {
   login_required: 'Logged out of Instagram',
   unavailable: 'Instagram refused the action (it answered with a web page)',
 };
+
+/** skips worth another try: not the ones another run already handled */
+export const canRetrySkip = (i: QueueItem): boolean => i.status === 'skipped' && !/^Already (done in an earlier run|queued in another run)/.test(i.error ?? '');
 
 export const SILENT_BLOCK_REASON = 'Instagram is silently ignoring actions';
 
@@ -393,12 +397,14 @@ export class Scheduler {
   }
 
   /** re-queue failed items of a run */
-  async retryFailed(runId: string): Promise<number> {
+  async retryFailed(runId: string, opts: { skipped?: boolean } = {}): Promise<number> {
     let count = 0;
     await this.op(async () => {
+      const statuses: ItemStatus[] = opts.skipped ? ['failed', 'skipped'] : ['failed'];
       count = await db.items
         .where('[runId+status]')
-        .equals([runId, 'failed'])
+        .anyOf(statuses.map((s) => [runId, s]))
+        .filter((i) => i.status === 'failed' || canRetrySkip(i))
         .modify((i) => {
           i.status = 'pending';
           i.attempts = 0;
@@ -414,6 +420,17 @@ export class Scheduler {
       });
     });
     return count;
+  }
+
+  /** queue the skipped items of every real run again; returns how many */
+  async retrySkippedEverywhere(): Promise<number> {
+    let total = 0;
+    const runs = (await db.runs.toArray()).filter((r) => !r.dryRun).sort(byCreated);
+    for (const r of runs) {
+      const n = await db.items.where('[runId+status]').equals([r.id, 'skipped']).filter(canRetrySkip).count();
+      if (n) total += await this.retryFailed(r.id, { skipped: true });
+    }
+    return total;
   }
 
   /** the run being worked on, else the oldest running, paused or queued one */
@@ -601,10 +618,21 @@ export class Scheduler {
     return 'again';
   }
 
-  private async succeeded(run: Run, item: QueueItem, pacing: PacingSettings, signal: AbortSignal): Promise<void> {
+  /** after a "not found": gone for real, already done, or a refusal */
+  private async lookAgain(item: QueueItem): Promise<'gone' | 'done' | 'refused'> {
+    try {
+      const f = await this.api.friendship(item.userId);
+      return actionStuck(item.type, f) ? 'done' : 'refused';
+    } catch (e) {
+      return e instanceof IgError && e.kind === 'not_found' ? 'gone' : 'refused';
+    }
+  }
+
+  private async succeeded(run: Run, item: QueueItem, pacing: PacingSettings, signal: AbortSignal, note?: string): Promise<void> {
     const t = this.now();
     const done: QueueItem = { ...item, status: 'done', doneAt: t };
     delete done.error;
+    if (note) done.error = note;
     await db.items.put(done);
     if (!run.dryRun) await this.applyToAccount(run.type, item.userId);
     await this.bumpDaily(t, counterKey(run.type, run.dryRun));
@@ -654,6 +682,20 @@ export class Scheduler {
     const state = await loadState();
     let gap = actionDelayMs(pacing, this.random);
     if (kind === 'not_found') {
+      // Instagram also says "not found" when it refuses: ask how things stand before writing anyone off
+      const check = await this.lookAgain(item);
+      if (check === 'done') {
+        await this.succeeded(run, { ...item, error: undefined }, pacing, new AbortController().signal, 'Already done on Instagram');
+        return;
+      }
+      if (check === 'refused') {
+        next.status = 'pending';
+        next.attempts = Math.max(0, item.attempts - 1);
+        await this.putRequeued(next);
+        await this.block(run.id, 'feedback_required', 'Instagram answered "not found" for an account that is there');
+        bus.emit('run:item', { run: (await db.runs.get(run.id)) ?? run, item: next });
+        return;
+      }
       next.status = 'skipped';
       next.error = 'Account not found or deactivated';
       next.doneAt = t;
