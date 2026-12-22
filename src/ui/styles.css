@@ -1537,6 +1537,26 @@
   gap: 8px;
 }
 
+.pcard__prot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0 4px;
+  overflow: hidden;
+}
+
+.pcard__top:has(.pcard__prot .pbadge + .pbadge) .meter__ticks {
+  display: none;
+}
+
+.pcard__prot .link-btn {
+  flex: none;
+  font-size: 12px;
+}
+
 .pcard__top .star {
   margin: 0;
 }

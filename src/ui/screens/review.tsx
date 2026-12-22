@@ -24,6 +24,7 @@ import {
   type GroupId,
   type NumFilterKey,
   FLAG_FILTERS,
+  ENGAGE_FILTERS,
   GROUPS,
   activeFilterLabels,
   groupAccounts,
@@ -160,6 +161,41 @@ const PROTECT_LABEL: Record<ProtectReason, string> = {
   kept: 'Kept',
 };
 
+
+const PROTECT_HINT: Record<ProtectReason, string> = {
+  mutual: 'You follow each other',
+  verified: 'Verified account',
+  engaged: 'Liked, commented on or viewed your posts or story',
+  dm: 'You have a DM thread with them',
+  kept: 'On your keep list',
+};
+
+function Protections({ a, r, checked, onToggle }: { a: Account; r: ScoreResult; checked: boolean; onToggle: (id: string) => void }) {
+  if (!r.protections.length) return null;
+  return (
+    <>
+      {r.protections.map((p) => (
+        <span class={a.overrideProtection ? 'pbadge is-off' : 'pbadge'} title={`Protected: ${PROTECT_HINT[p]}`}>
+          <Icon name="shield" size={11} />
+          {PROTECT_LABEL[p]}
+        </span>
+      ))}
+      <button
+        type="button"
+        class="link-btn"
+        aria-label={a.overrideProtection ? `Protect @${a.username} again` : `Override protection for @${a.username}`}
+        onClick={() => {
+          const on = !a.overrideProtection;
+          if (!on && checked) onToggle(a.id);
+          void patchAccount(a.id, { overrideProtection: on });
+        }}
+      >
+        {a.overrideProtection ? 'Protect' : 'Override'}
+      </button>
+    </>
+  );
+}
+
 const FOLLOWING_TABS: TabId[] = ['notBack', 'following', 'kept'];
 
 function Interactions({ a }: { a: Account }) {
@@ -172,9 +208,9 @@ function Interactions({ a }: { a: Account }) {
   ];
   const label = items.filter((i) => i.on).map((i) => i.text).join(', ') || 'No interactions found';
   return (
-    <span class="inter" role="img" aria-label={label} title={label}>
+    <span class="inter" role="img" aria-label={label}>
       {items.map((i) => (
-        <span class={i.on ? 'inter__i on' : 'inter__i'}>
+        <span class={i.on ? 'inter__i on' : 'inter__i'} title={i.text}>
           <Icon name={i.icon} size={14} filled={i.on && i.icon === 'heart'} />
         </span>
       ))}
@@ -287,26 +323,7 @@ export function ReviewRow({ a, r, t, checked, threshold, onToggle, alt }: RowPro
         </div>
         <div class="arow__l5">
           <Interactions a={a} />
-          {r.protections.map((p) => (
-            <span class={a.overrideProtection ? 'pbadge is-off' : 'pbadge'}>
-              <Icon name="shield" size={11} />
-              {PROTECT_LABEL[p]}
-            </span>
-          ))}
-          {r.protections.length > 0 && (
-            <button
-              type="button"
-              class="link-btn"
-              aria-label={a.overrideProtection ? `Protect @${a.username} again` : `Override protection for @${a.username}`}
-              onClick={() => {
-                const on = !a.overrideProtection;
-                if (!on && checked) onToggle(a.id);
-                void patchAccount(a.id, { overrideProtection: on });
-              }}
-            >
-              {a.overrideProtection ? 'Protect' : 'Override'}
-            </button>
-          )}
+          <Protections a={a} r={r} checked={checked} onToggle={onToggle} />
         </div>
       </div>
       <div class="arow__side">
@@ -386,6 +403,17 @@ function FilterPanel() {
           {FLAG_FILTERS.map((x) => (
             <button type="button" class="pill" aria-pressed={f[x.key]} onClick={() => set({ [x.key]: !f[x.key] })}>
               {f[x.key] && <Icon name="check" size={14} />}
+              {x.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="field">
+        <span class="field__label">They interacted with you</span>
+        <div class="pills">
+          {ENGAGE_FILTERS.map((x) => (
+            <button type="button" class="pill" aria-pressed={f[x.key]} onClick={() => set({ [x.key]: !f[x.key] })}>
+              {f[x.key] ? <Icon name="check" size={14} /> : <Icon name={x.icon} size={14} />}
               {x.label}
             </button>
           ))}
@@ -475,6 +503,11 @@ function ProfileCard({ a, r, checked, threshold, onToggle }: { a: Account; r: Sc
           <span class="check__box">{prot ? <Icon name="lock" size={14} /> : checked && <Icon name="check" size={14} />}</span>
         </button>
         {scores.value.size > 0 && <ScoreMeter score={r.score} threshold={threshold} />}
+        {r.protections.length > 0 && (
+          <span class="pcard__prot">
+            <Protections a={a} r={r} checked={checked} onToggle={onToggle} />
+          </span>
+        )}
         <button
           type="button"
           class={a.kept ? 'star is-on' : 'star'}

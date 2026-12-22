@@ -36,6 +36,11 @@ export interface Filters {
   noPosts: boolean;
   private: boolean;
   neverEngaged: boolean;
+  /** what they did with you: liked, commented, watched a story, DM thread */
+  liked: boolean;
+  commented: boolean;
+  viewedStory: boolean;
+  dmThread: boolean;
   gone: boolean;
   /** number limits, null = no limit; they only match accounts whose profile was read */
   followersMin: number | null;
@@ -64,6 +69,10 @@ export const EMPTY_FILTERS: Filters = {
   noPosts: false,
   private: false,
   neverEngaged: false,
+  liked: false,
+  commented: false,
+  viewedStory: false,
+  dmThread: false,
   gone: false,
   followersMin: null,
   ratioMin: null,
@@ -79,7 +88,8 @@ export const EMPTY_FILTERS: Filters = {
   checked: 'any',
 };
 
-export const FLAG_FILTERS: { key: 'botName' | 'noName' | 'noBio' | 'lopsided' | 'noPhoto' | 'noPosts' | 'private' | 'neverEngaged' | 'gone'; label: string }[] = [
+export type FlagKey = 'botName' | 'noName' | 'noBio' | 'lopsided' | 'noPhoto' | 'noPosts' | 'private' | 'neverEngaged' | 'gone' | 'liked' | 'commented' | 'viewedStory' | 'dmThread';
+export const FLAG_FILTERS: { key: FlagKey; label: string }[] = [
   { key: 'botName', label: 'Bot-like username' },
   { key: 'noName', label: 'No name' },
   { key: 'noBio', label: 'No bio' },
@@ -89,6 +99,14 @@ export const FLAG_FILTERS: { key: 'botName' | 'noName' | 'noBio' | 'lopsided' | 
   { key: 'private', label: 'Private' },
   { key: 'neverEngaged', label: 'Never engaged' },
   { key: 'gone', label: 'Gone' },
+];
+
+/** the four interaction icons, as filters */
+export const ENGAGE_FILTERS: { key: FlagKey; label: string; icon: 'heart' | 'comment' | 'eye' | 'dm' }[] = [
+  { key: 'liked', label: 'Liked your posts', icon: 'heart' },
+  { key: 'commented', label: 'Commented', icon: 'comment' },
+  { key: 'viewedStory', label: 'Viewed your story', icon: 'eye' },
+  { key: 'dmThread', label: 'DM thread', icon: 'dm' },
 ];
 
 export type NumFilterKey = 'followersMin' | 'followersMax' | 'followingMin' | 'followingMax' | 'postsMax' | 'quietYears' | 'ratioMin';
@@ -105,7 +123,7 @@ export const NUM_FILTERS: Record<NumFilterKey, (n: number) => string> = {
 /** one short label per active filter, for the chips above the list */
 export function activeFilterLabels(f: Filters): { label: string; clear: Partial<Filters> }[] {
   const out: { label: string; clear: Partial<Filters> }[] = [];
-  for (const x of FLAG_FILTERS) if (f[x.key]) out.push({ label: x.label, clear: { [x.key]: false } });
+  for (const x of [...FLAG_FILTERS, ...ENGAGE_FILTERS]) if (f[x.key]) out.push({ label: x.label, clear: { [x.key]: false } });
   for (const k of Object.keys(NUM_FILTERS) as NumFilterKey[]) {
     const v = f[k];
     if (v != null) out.push({ label: NUM_FILTERS[k](v), clear: { [k]: null } });
@@ -203,6 +221,10 @@ export function filterAccounts(accounts: Account[], scores: Map<string, ScoreRes
     if (f.noPhoto && !a.defaultPic) continue;
     if (f.private && !a.isPrivate) continue;
     if (f.neverEngaged && interacted(a)) continue;
+    if (f.liked && !(a.engagement.likes > 0)) continue;
+    if (f.commented && !(a.engagement.comments > 0)) continue;
+    if (f.viewedStory && !(a.engagement.storyViews > 0)) continue;
+    if (f.dmThread && !a.engagement.dmThread) continue;
     if (f.gone && !isGone(a)) continue;
     if (r.score < f.scoreMin || r.score > f.scoreMax) continue;
     if (f.checked === 'checked' && !q.selected.has(a.id)) continue;

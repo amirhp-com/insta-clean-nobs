@@ -66,6 +66,18 @@ describe('review model', () => {
   ]);
   const q = { tab: 'followers' as const, text: '', filters: EMPTY_FILTERS, sort: 'score' as const, selected: new Set<string>() };
 
+  it('filters by each kind of interaction', () => {
+    const e = (x: Partial<Account['engagement']>) => ({ engagement: { likes: 0, comments: 0, storyViews: 0, dmThread: false, ...x } });
+    const people = [acc('l', e({ likes: 2 })), acc('c', e({ comments: 1 })), acc('s', e({ storyViews: 1 })), acc('d', e({ dmThread: true })), acc('n')];
+    const sc = new Map(people.map((a) => [a.id, res(50)]));
+    const run = (f: Partial<typeof EMPTY_FILTERS>) => filterAccounts(people, sc, { ...q, sort: 'newest', filters: { ...EMPTY_FILTERS, ...f } }).map((x) => x.id).sort();
+    expect(run({ liked: true })).toEqual(['l']);
+    expect(run({ commented: true })).toEqual(['c']);
+    expect(run({ viewedStory: true })).toEqual(['s']);
+    expect(run({ dmThread: true })).toEqual(['d']);
+    expect(activeFilterLabels({ ...EMPTY_FILTERS, viewedStory: true }).map((x) => x.label)).toEqual(['Viewed your story']);
+  });
+
   it('counts tabs in one pass', () => {
     expect(tabCounts(list, scores)).toEqual({ ghosts: 1, notBack: 1, iDont: 2, followers: 3, following: 2, all: 4, kept: 1 });
   });
