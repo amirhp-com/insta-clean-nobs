@@ -170,6 +170,8 @@ export interface PacingSettings {
   profileDelaySec: [number, number];
   /** requests of the deep check per day, one or two per profile */
   profileDailyCap: number;
+  /** profiles read at the same time */
+  profileParallel: number;
   /** re-check friendship of a few done items every N actions (silent-block check) */
   verifyEvery: number;
 }

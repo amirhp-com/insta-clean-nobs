@@ -385,28 +385,28 @@ export const SPEEDS: { value: PacingPreset; label: string }[] = [
   { value: 'custom', label: 'Custom' },
 ];
 /** the deep check stops at Fast */
-export const DEEP_SPEEDS = SPEEDS.filter((s) => s.value !== 'max');
+export const DEEP_SPEEDS = SPEEDS;
 
 /** change the speed of removals and unfollows; the scan keeps its own */
 export function withActionPreset(p: PacingSettings, preset: PacingPreset): PacingSettings {
   if (preset === 'custom') return { ...p, preset };
-  const { scanDelayMs, profilePreset, profileDelaySec, profileDailyCap } = p;
-  return { ...PACING_PRESETS[preset], scanDelayMs, profilePreset, profileDelaySec, profileDailyCap };
+  const { scanDelayMs, profilePreset, profileDelaySec, profileDailyCap, profileParallel } = p;
+  return { ...PACING_PRESETS[preset], scanDelayMs, profilePreset, profileDelaySec, profileDailyCap, profileParallel };
 }
 
 /** change the speed of the scan; removals and unfollows keep their own */
 export function withDeepPreset(p: PacingSettings, preset: PacingPreset): PacingSettings {
   if (preset === 'custom') return { ...p, profilePreset: preset };
-  const { scanDelayMs, profileDelaySec, profileDailyCap } = PACING_PRESETS[preset];
-  return { ...p, profilePreset: preset, scanDelayMs, profileDelaySec, profileDailyCap };
+  const { scanDelayMs, profileDelaySec, profileDailyCap, profileParallel } = PACING_PRESETS[preset];
+  return { ...p, profilePreset: preset, scanDelayMs, profileDelaySec, profileDailyCap, profileParallel };
 }
 
 /** the preset the saved numbers belong to (settings saved by older versions carry no deep check preset) */
 export function deepPresetOf(p: PacingSettings): PacingPreset {
   if (p.profilePreset === 'custom') return 'custom';
-  const hit = (['safe', 'balanced', 'fast'] as const).find((k) => {
+  const hit = (['safe', 'balanced', 'fast', 'max'] as const).find((k) => {
     const x = PACING_PRESETS[k];
-    return x.profileDailyCap === p.profileDailyCap && x.profileDelaySec.every((v, i) => v === p.profileDelaySec[i]);
+    return x.profileDailyCap === p.profileDailyCap && (x.profileParallel ?? 1) === (p.profileParallel ?? 1) && x.profileDelaySec.every((v, i) => v === p.profileDelaySec[i]);
   });
   return hit ?? 'custom';
 }
@@ -419,7 +419,9 @@ export const setRange = ([lo, hi]: [number, number], patch: { lo?: number; hi?: 
 const deepSec = (p: PacingSettings): number => {
   const gap = (p.profileDelaySec[0] + p.profileDelaySec[1]) / 2;
   const second = (Math.min(p.scanDelayMs[0] / 1000, p.profileDelaySec[0]) + Math.min(p.scanDelayMs[1] / 1000, p.profileDelaySec[1])) / 2;
-  return gap + second + 1 + 60 / 25;
+  const fast = (p.profileParallel ?? 1) > 1 || p.profileDelaySec[1] <= 1;
+  // the requests themselves take about half a second each
+  return (gap + second + 1 + (fast ? 0 : 60 / 25)) / Math.max(1, p.profileParallel ?? 1);
 };
 
 /** accounts the deep check gets through in a day: [all need two requests, all need one] */
@@ -439,7 +441,9 @@ export function deepDuration(left: number, p: PacingSettings): number {
 export function deepSummary(p: PacingSettings): string {
   const [lo, hi] = deepPerDay(p);
   const n = lo === hi ? fmtCount(lo) : `${fmtCount(lo)} to ${fmtCount(hi)}`;
-  return `About ${n} accounts a day: one every ${span(...p.profileDelaySec)}, up to ${p.profileDailyCap.toLocaleString('en-US')} requests a day. Each account takes one or two requests.`;
+  const hour = Math.floor(3600 / deepSec(p));
+  const par = (p.profileParallel ?? 1) > 1 ? `, ${p.profileParallel} at a time` : '';
+  return `About ${fmtCount(Math.min(hour, p.profileDailyCap))} accounts an hour and ${n} a day: a gap of ${span(...p.profileDelaySec)}${par}, up to ${p.profileDailyCap.toLocaleString('en-US')} requests a day. Each account takes one or two requests.`;
 }
 
 /** "12 days ago", "5 mo ago", "3 yr ago" */

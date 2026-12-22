@@ -273,6 +273,7 @@ describe('scanner', () => {
   });
 
   it('pauses on a rate limit, backs off with doubling, then carries on', async () => {
+    await saveSettings({ retryWaitMin: 15 });
     const api = new FakeIg();
     api.failures.followers = [ig('rate_limit')];
     let pausedState: ScanState | undefined;
@@ -530,6 +531,32 @@ describe('scanner', () => {
 
     await new Scanner(api, opts()).start(['profiles'], { profileScope: 'all' });
     expect((await scanHistory())[0]).toMatchObject({ profileScope: 'all' });
+  });
+
+  it('reads several profiles at once at the Max speed, and waits the set minutes after a limit', async () => {
+    await saveSettings({ retryWaitMin: 1, pacing: { ...PACING_PRESETS.max, scanDelayMs: [0, 0] } });
+    await upsertAccounts(range(1, 31).map((u) => ({ ...u, followsMe: true })));
+    const api = new FakeIg();
+    let open = 0;
+    let most = 0;
+    const slow = api.profile.bind(api);
+    api.profile = async (id: string) => {
+      most = Math.max(most, ++open);
+      await new Promise((r) => setTimeout(r, 1));
+      try {
+        return await slow(id);
+      } finally {
+        open--;
+      }
+    };
+    api.failures.profile = [undefined as never, undefined as never, ig('rate_limit')];
+    await new Scanner(api, opts()).start(['profiles']);
+    expect(most).toBe(6);
+    // one minute, not the default half hour
+    expect(sleeps.some((ms) => ms > 59_000 && ms <= 60_000)).toBe(true);
+    const st = await getScanState();
+    expect(st.phases.profiles).toMatchObject({ status: 'done' });
+    expect(await db.accounts.filter((a) => !!a.profileCheckedAt).count()).toBeGreaterThanOrEqual(29);
   });
 
   it('marks nobody as gone when every profile comes back empty', async () => {

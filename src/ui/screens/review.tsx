@@ -1,5 +1,5 @@
 import { computed, signal } from '@preact/signals';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Account, ProtectReason, ScoreResult } from '../../types';
 import { fmtDuration } from '../../util';
 import { estimateDuration } from '../../queue/scheduler';
@@ -59,7 +59,7 @@ const sort = signal<SortId>('score');
 
 /** filters and grouping survive a reload */
 const SAVED = 'icn:review';
-const saved = ((): { filters?: Partial<Filters>; group?: GroupId } => {
+const saved = ((): { filters?: Partial<Filters>; group?: GroupId; view?: string } => {
   try {
     return JSON.parse(localStorage.getItem(SAVED) ?? '{}');
   } catch {
@@ -68,7 +68,7 @@ const saved = ((): { filters?: Partial<Filters>; group?: GroupId } => {
 })();
 const remember = () => {
   try {
-    localStorage.setItem(SAVED, JSON.stringify({ filters: { ...filters.value, checked: 'any', checkedFrom: null, checkedTo: null }, group: group.value }));
+    localStorage.setItem(SAVED, JSON.stringify({ filters: { ...filters.value, checked: 'any', checkedFrom: null, checkedTo: null }, group: group.value, view: view.value }));
   } catch {
     // private mode: just not remembered
   }
@@ -112,13 +112,29 @@ export function showChecked(from: number, to: number): void {
 }
 
 const groups = computed(() => groupAccounts(filtered.value, scores.value, group.value));
+/** list rows, or profile cards several to a row */
+const view = signal<'list' | 'cards'>(saved.view === 'cards' ? 'cards' : 'list');
+const cols = signal(3);
+const setView = (v: 'list' | 'cards') => {
+  view.value = v;
+  remember();
+};
+
+const rowsOf = (items: Account[], key: string): Item[] => {
+  if (view.value === 'list') return items.map((a, i) => ({ t: 'acc', a, alt: i % 2 === 1 }));
+  const out: Item[] = [];
+  const n = Math.max(1, cols.value);
+  for (let i = 0; i < items.length; i += n) out.push({ t: 'cards', key: `${key}:${i}`, items: items.slice(i, i + n) });
+  return out;
+};
+
 const rows = computed<Item[]>(() => {
-  if (group.value === 'none') return filtered.value.map((a, i) => ({ t: 'acc', a, alt: i % 2 === 1 }));
+  if (group.value === 'none') return rowsOf(filtered.value, 'all');
   const out: Item[] = [];
   for (const g of groups.value) {
     const open = !closed.value.has(g.key);
     out.push({ t: 'head', g, open });
-    if (open) g.items.forEach((a, i) => out.push({ t: 'acc', a, alt: i % 2 === 1 }));
+    if (open) out.push(...rowsOf(g.items, g.key));
   }
   return out;
 });
@@ -419,8 +435,108 @@ function FilterPanel() {
   );
 }
 
-type Item = { t: 'head'; g: Group; open: boolean } | { t: 'acc'; a: Account; alt: boolean };
+type Item = { t: 'head'; g: Group; open: boolean } | { t: 'acc'; a: Account; alt: boolean } | { t: 'cards'; key: string; items: Account[] };
 const HEAD_H = 52;
+const CARD_H = 262;
+const CARD_MIN_W = 280;
+
+function ProfileCard({ a, r, checked, threshold, onToggle }: { a: Account; r: ScoreResult; checked: boolean; threshold: number; onToggle: (id: string) => void }) {
+  const prot = isProtected(a, r);
+  const href = `https://www.instagram.com/${encodeURIComponent(a.username)}/`;
+  const stats = profileStats(a);
+  const p = isGone(a) ? undefined : a.profile;
+  const last = stats?.[3];
+  return (
+    <div
+      class={['pcard', checked && 'is-checked', prot && 'is-locked'].filter(Boolean).join(' ')}
+      onClick={(e) => {
+        if (!prot && !(e.target as Element).closest('a, button')) onToggle(a.id);
+      }}
+    >
+      <div class="pcard__top">
+        <button
+          type="button"
+          role="checkbox"
+          class="check"
+          aria-checked={checked}
+          aria-disabled={prot}
+          aria-label={prot ? `@${a.username} is protected` : `Select @${a.username}`}
+          onClick={() => !prot && onToggle(a.id)}
+        >
+          <span class="check__box">{prot ? <Icon name="lock" size={14} /> : checked && <Icon name="check" size={14} />}</span>
+        </button>
+        {scores.value.size > 0 && <ScoreMeter score={r.score} threshold={threshold} />}
+        <button
+          type="button"
+          class={a.kept ? 'star is-on' : 'star'}
+          aria-pressed={a.kept}
+          aria-label={a.kept ? `Remove @${a.username} from keep list` : `Keep @${a.username}`}
+          onClick={() => {
+            if (!a.kept && checked) onToggle(a.id);
+            void patchAccount(a.id, { kept: !a.kept });
+          }}
+        >
+          <Icon name="star" size={20} filled={a.kept} />
+        </button>
+      </div>
+      <div class="pcard__id">
+        <a class="pcard__pic" href={href} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
+          <Avatar url={a.picUrl} username={a.username} fullName={a.fullName} noPic={a.defaultPic} size={72} />
+        </a>
+        <div class="pcard__names">
+          <a class="uname" href={href} target="_blank" rel="noopener noreferrer">
+            {a.username}
+          </a>
+          {a.isVerified && (
+            <span class="verified" title="Verified">
+              <Icon name="verified" size={14} />
+            </span>
+          )}
+          <span class="pcard__full" dir="auto">
+            {a.fullName || (a.followsMe && a.iFollow ? 'Mutual' : a.followsMe ? 'Follows you' : 'You follow')}
+          </span>
+        </div>
+      </div>
+      {stats ? (
+        <dl class="pcard__stats">
+          {[stats[2], stats[0], stats[1]].map((x) => (
+            <div class={x.bad ? 'is-bad' : ''}>
+              <dd class="tabnum">{x.count != null ? <Num key={a.id} n={x.count} inRow /> : x.value}</dd>
+              <dt>{x.label.toLowerCase()}</dt>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p class="pcard__none">{isGone(a) ? 'Account gone or deactivated' : 'Not checked yet'}</p>
+      )}
+      <p class="pcard__bio" dir="auto">
+        {p?.bio?.trim() || <span class="muted">{p ? 'No bio' : ''}</span>}
+      </p>
+      <p class={last?.bad ? 'pcard__last is-bad' : 'pcard__last'} title={last?.title}>
+        <span>
+          {last ? (
+            <>
+              Last post <strong>{last.value}</strong>
+            </>
+          ) : null}
+        </span>
+        <Interactions a={a} />
+      </p>
+    </div>
+  );
+}
+
+function useCols(ref: { current: HTMLElement | null }): void {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => (cols.value = Math.max(1, Math.floor((el.clientWidth - 24) / CARD_MIN_W)));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+}
 
 function GroupHead({ g, open }: { g: Group; open: boolean }) {
   const s = scores.value;
@@ -557,6 +673,8 @@ export function ReviewScreen() {
   }, [draft]);
 
   const rowH = useRowHeight();
+  const listRef = useRef<HTMLDivElement>(null);
+  useCols(listRef);
   const list = filtered.value;
   const sel = selected.value;
   const s = scores.value;
@@ -613,12 +731,21 @@ export function ReviewScreen() {
     body = (
       <VirtualList
         items={rows.value}
-        rowHeight={(x: Item) => (x.t === 'head' ? HEAD_H : rowH)}
+        rowHeight={(x: Item) => (x.t === 'head' ? HEAD_H : x.t === 'cards' ? CARD_H + 12 : rowH)}
         label={TABS.find((x) => x.id === tab.value)!.label}
-        getKey={(x) => (x.t === 'head' ? `g:${x.g.key}` : x.a.id)}
-        resetKey={`${tab.value}|${text.value}|${sort.value}|${group.value}|${JSON.stringify(filters.value)}`}
+        getKey={(x) => (x.t === 'head' ? `g:${x.g.key}` : x.t === 'cards' ? `c:${x.key}` : x.a.id)}
+        resetKey={`${tab.value}|${text.value}|${sort.value}|${group.value}|${view.value}|${JSON.stringify(filters.value)}`}
         padEnd={sel.size ? 140 : 24}
-        render={(x) => (x.t === 'head' ? <GroupHead g={x.g} open={x.open} /> : <ReviewRow alt={x.alt} a={x.a} r={scoreOf(s, x.a.id)} t={tab.value} checked={sel.has(x.a.id)} threshold={threshold} onToggle={toggleSel} />)}
+        render={(x) =>
+          x.t === 'head' ? (
+            <GroupHead g={x.g} open={x.open} />
+          ) : x.t === 'cards' ? (
+            <div class="pcards" style={{ gridTemplateColumns: `repeat(${cols.value}, minmax(0, 1fr))` }}>
+              {x.items.map((a) => (
+                <ProfileCard a={a} r={scoreOf(s, a.id)} checked={sel.has(a.id)} threshold={threshold} onToggle={toggleSel} />
+              ))}
+            </div>
+          ) : <ReviewRow alt={x.alt} a={x.a} r={scoreOf(s, x.a.id)} t={tab.value} checked={sel.has(x.a.id)} threshold={threshold} onToggle={toggleSel} />}
       />
     );
 
@@ -671,6 +798,15 @@ export function ReviewScreen() {
             <span class="hide-sm">{filtersOpen.value ? 'Hide filters' : 'Filters'}</span>
             {nFilters > 0 && <span class="dot-count">{nFilters}</span>}
           </button>
+          <Segmented
+            label="View"
+            value={view.value}
+            onChange={setView}
+            options={[
+              { value: 'list', label: 'List' },
+              { value: 'cards', label: 'Cards' },
+            ]}
+          />
           <label class="select">
             <Icon name="review" size={18} />
             <select aria-label="Group by" value={group.value} onChange={(e) => setGroup((e.target as HTMLSelectElement).value as GroupId)}>
@@ -739,7 +875,9 @@ export function ReviewScreen() {
           </div>
         )}
       </div>
-      <div class="review__list">{body}</div>
+      <div class="review__list" ref={listRef}>
+        {body}
+      </div>
       {sel.size > 0 && (
         <div class="actionbar" role="region" aria-label="Selected accounts">
           <div class="actionbar__info">

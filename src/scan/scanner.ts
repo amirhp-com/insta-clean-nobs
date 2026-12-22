@@ -74,10 +74,10 @@ export const nextLocalMidnight = (t: number): number => {
 };
 
 /** cooldown after the n-th blocking error in a row */
-export const backoffMs = (kind: IgError['kind'], hits: number): number => {
+export const backoffMs = (kind: IgError['kind'], hits: number, base: number = 15 * MIN): number => {
   const n = Math.max(1, hits);
   if (kind === 'network') return Math.min(MIN * 2 ** (n - 1), 15 * MIN);
-  return Math.min(15 * MIN * 2 ** (n - 1), 6 * HOUR);
+  return Math.min(Math.max(MIN, base) * 2 ** (n - 1), 6 * HOUR);
 };
 
 /** "429 from /api/v1/users/{id}/info/: Please wait a few minutes" */
@@ -391,7 +391,8 @@ export class Scanner {
   private async coolDown(p: ScanPhase, e: IgError, signal: AbortSignal): Promise<void> {
     this.hits++;
     await kvSet(KV_HITS, this.hits);
-    const wait = backoffMs(e.kind, this.hits);
+    // the same first wait as for removals (Settings, "Try again on its own")
+    const wait = backoffMs(e.kind, this.hits, (await getSettings()).retryWaitMin * MIN);
     const ps = this.st.phases[p];
     ps.status = 'paused';
     ps.error = e.kind;
@@ -710,71 +711,89 @@ export class Scanner {
     while (this.st.profileQueue.length) {
       await this.waitForProfileBudget(signal);
       const settings = await getSettings();
+      const p = settings.pacing;
       if (!first) {
-        const [a, b] = settings.pacing.profileDelaySec;
-        await this.sleepFn(rand(a, b, this.random) * 1000, signal);
+        const [a, b] = p.profileDelaySec;
+        if (b > 0) await this.sleepFn(rand(a, b, this.random) * 1000, signal);
       }
       first = false;
-      const id = this.st.profileQueue[0];
-      const acc = await db.accounts.get(id);
-      // removed or unfollowed since the list was made: nothing to check
-      if (acc && (acc.followsMe || acc.iFollow)) {
-        const t = this.now();
-        let patch: (Partial<Account> & { id: string }) | null = null;
-        try {
-          const info = await this.api.profile(acc.id);
-          this.guard(signal);
-          await this.ok();
-          streak = [];
-          if (info.postsVisible && info.posts > 0 && info.id === acc.id) {
-            await this.pace(signal, lastPostGap(settings.pacing));
-            await this.countProfileCheck();
-            try {
-              info.lastPostAt = await this.api.lastPost(info.username);
-            } catch (e) {
-              if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
-            }
-            this.guard(signal);
+      // a few profiles at once when asked; never past today's budget
+      const room = Math.max(1, p.profileDailyCap - (await this.profileChecksToday()));
+      const ids = this.st.profileQueue.slice(0, Math.max(1, Math.min(p.profileParallel || 1, 8, room)));
+      const results = await Promise.allSettled(ids.map((id) => this.checkOne(id, p, signal)));
+      this.guard(signal);
+      let blocking: unknown;
+      for (const [i, r] of results.entries()) {
+        const id = ids[i];
+        if (r.status === 'rejected') {
+          const e = r.reason;
+          if (signal.aborted || !(e instanceof IgError) || e.isBlocking) {
+            // stays in the queue for the next try
+            blocking ??= e;
+            continue;
           }
-          if (info.id && info.id !== acc.id) {
-            // the username now belongs to someone else
-            patch = { id, profileError: 'username_changed', profileCheckedAt: t };
-          } else {
-            const { id: _id, username, fullName, isPrivate, isVerified, picUrl, defaultPic, ...profile } = info;
-            patch = {
-              id,
-              username: username || acc.username,
-              fullName,
-              isPrivate,
-              isVerified,
-              picUrl: picUrl || acc.picUrl,
-              // the profile answer does not always carry the flag, the list does
-              defaultPic: defaultPic || acc.defaultPic,
-              profile,
-              profileCheckedAt: t,
-              profileError: undefined,
-            };
-          }
-        } catch (e) {
-          if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
           streak.push({ id, error: e });
           if (streak.length >= MAX_GONE || streak.filter((x) => x.error.kind !== 'not_found').length >= MAX_ODD) {
             // don't trust any of these answers: take the marks back and ask for them again next time
             const before = streak.slice(0, -1).map((x) => x.id);
-            await upsertAccounts(before.map((b) => ({ id: b, profileError: undefined, profileCheckedAt: undefined })));
-            this.st.profileQueue.unshift(...before);
+            await upsertAccounts(before.map((x) => ({ id: x, profileError: undefined, profileCheckedAt: undefined })));
+            this.st.profileQueue = [...before, ...this.st.profileQueue.filter((x) => !before.includes(x))];
             ps.fetched = Math.max(0, ps.fetched - before.length);
+            await this.persist();
             throw e.kind === 'not_found' ? Object.assign(new IgError('unknown', 'Too many empty profiles in a row', e.status), { path: e.path }) : e;
           }
-          if (e.kind === 'not_found') patch = { id, profileError: 'not_found', profileCheckedAt: t };
-        }
-        if (patch) await upsertAccounts([patch]);
-        await this.countProfileCheck();
+          if (e.kind === 'not_found') await upsertAccounts([{ id, profileError: 'not_found', profileCheckedAt: this.now() }]);
+        } else if (r.value) streak = [];
+        this.st.profileQueue = this.st.profileQueue.filter((x) => x !== id);
+        ps.fetched++;
       }
-      this.st.profileQueue.shift();
-      ps.fetched++;
       await this.persist();
+      if (blocking) throw blocking;
     }
+  }
+
+  /** read one profile and save it; resolves false when there was nothing to read */
+  private async checkOne(id: UserId, p: PacingSettings, signal: AbortSignal): Promise<boolean> {
+    const acc = await db.accounts.get(id);
+    // removed or unfollowed since the list was made: nothing to check
+    if (!acc || !(acc.followsMe || acc.iFollow)) return false;
+    const t = this.now();
+    await this.countProfileCheck();
+    const info = await this.api.profile(acc.id);
+    this.guard(signal);
+    await this.ok();
+    if (info.postsVisible && info.posts > 0 && info.id === acc.id) {
+      await this.pace(signal, lastPostGap(p), p.profileParallel > 1 || p.profileDelaySec[1] <= 1);
+      await this.countProfileCheck();
+      try {
+        info.lastPostAt = await this.api.lastPost(info.username);
+      } catch (e) {
+        if (signal.aborted || !(e instanceof IgError) || e.isBlocking) throw e;
+      }
+      this.guard(signal);
+    }
+    let patch: Partial<Account> & { id: string };
+    if (info.id && info.id !== acc.id) {
+      // the username now belongs to someone else
+      patch = { id, profileError: 'username_changed', profileCheckedAt: t };
+    } else {
+      const { id: _id, username, fullName, isPrivate, isVerified, picUrl, defaultPic, ...profile } = info;
+      patch = {
+        id,
+        username: username || acc.username,
+        fullName,
+        isPrivate,
+        isVerified,
+        picUrl: picUrl || acc.picUrl,
+        // the profile answer does not always carry the flag, the list does
+        defaultPic: defaultPic || acc.defaultPic,
+        profile,
+        profileCheckedAt: t,
+        profileError: undefined,
+      };
+    }
+    await upsertAccounts([patch]);
+    return true;
   }
 
   private async waitForProfileBudget(signal: AbortSignal): Promise<void> {
@@ -834,12 +853,12 @@ export class Scanner {
   // ---- helpers ----
 
   /** wait before a request: random gap, plus a long break every few dozen requests */
-  private async pace(signal: AbortSignal, gap?: [number, number]): Promise<void> {
+  private async pace(signal: AbortSignal, gap?: [number, number], noBreaks = false): Promise<void> {
     this.guard(signal);
     if (this.requests++ === 0) return;
     const [a, b] = gap ?? (await getSettings()).pacing.scanDelayMs;
-    await this.sleepFn(rand(a, b, this.random), signal);
-    if (this.longPause.every > 0 && this.requests % this.longPause.every === 0) {
+    if (b > 0) await this.sleepFn(rand(a, b, this.random), signal);
+    if (!noBreaks && this.longPause.every > 0 && this.requests % this.longPause.every === 0) {
       await this.sleepFn(rand(this.longPause.ms[0], this.longPause.ms[1], this.random), signal);
     }
   }

@@ -21,6 +21,7 @@ export const PACING_PRESETS: Record<Exclude<PacingPreset, 'custom'>, PacingSetti
     profilePreset: 'safe',
     profileDelaySec: [8, 20],
     profileDailyCap: 1200,
+    profileParallel: 1,
     verifyEvery: 20,
   },
   balanced: {
@@ -35,6 +36,7 @@ export const PACING_PRESETS: Record<Exclude<PacingPreset, 'custom'>, PacingSetti
     profilePreset: 'balanced',
     profileDelaySec: [5, 12],
     profileDailyCap: 2000,
+    profileParallel: 1,
     verifyEvery: 20,
   },
   fast: {
@@ -49,6 +51,7 @@ export const PACING_PRESETS: Record<Exclude<PacingPreset, 'custom'>, PacingSetti
     profilePreset: 'fast',
     profileDelaySec: [2, 5],
     profileDailyCap: 4000,
+    profileParallel: 1,
     verifyEvery: 20,
   },
   // about 10K a day: one every 8 s around the clock, requests and checks included
@@ -61,9 +64,10 @@ export const PACING_PRESETS: Record<Exclude<PacingPreset, 'custom'>, PacingSetti
     dailyCaps: caps(10_000),
     activeHours: null,
     scanDelayMs: [1000, 2500],
-    profilePreset: 'fast',
-    profileDelaySec: [2, 5],
-    profileDailyCap: 4000,
+    profilePreset: 'max',
+    profileDelaySec: [0, 1],
+    profileDailyCap: 100_000,
+    profileParallel: 6,
     verifyEvery: 20,
   },
 };

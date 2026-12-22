@@ -27,7 +27,7 @@ function RetryControls() {
         label="Try again on its own"
         hint={
           st.autoRetry
-            ? `When Instagram refuses actions the run waits ${st.retryWaitMin} min, then tries again. The wait doubles each time it is refused again, up to a day.`
+            ? `When Instagram refuses, the run or the scan waits ${st.retryWaitMin} min, then tries again. The wait doubles each time it is refused again in a row.`
             : 'When Instagram refuses actions the run stays paused until you press Resume.'
         }
         checked={st.autoRetry}
@@ -114,12 +114,21 @@ export function DeepSpeed({ full }: { full?: boolean }) {
         {deepSummary(p)}
         {left > 0 && <> The <Num n={left} /> still waiting take up to {fmtDuration(deepDuration(left, p))}.</>}
       </p>
-      <FastNote preset={preset} what="the scan" />
+      {preset === 'max' || (p.profileParallel ?? 1) > 1 ? (
+        <p class="note note--warn">
+          <Icon name="alert" size={16} />
+          This many requests an hour is far past normal use. Expect Instagram to say "wait a few minutes" often; the scan waits and goes on by itself. It can also ask for a security check or limit the account.
+        </p>
+      ) : (
+        <FastNote preset={preset} what="the scan" />
+      )}
+      <RetryControls />
       {(full || preset === 'custom') && (
         <div class="grid3">
-          <NumField label="Shortest gap" suffix="s" min={1} max={600} value={p.profileDelaySec[0]} onChange={(lo) => edit({ profileDelaySec: setRange(p.profileDelaySec, { lo }) })} />
-          <NumField label="Longest gap" suffix="s" min={1} max={1200} value={p.profileDelaySec[1]} onChange={(hi) => edit({ profileDelaySec: setRange(p.profileDelaySec, { hi }) })} />
-          <NumField label="Requests a day" min={50} max={10000} value={p.profileDailyCap} onChange={(profileDailyCap) => edit({ profileDailyCap })} />
+          <NumField label="Shortest gap" suffix="s" min={0} max={600} value={p.profileDelaySec[0]} onChange={(lo) => edit({ profileDelaySec: setRange(p.profileDelaySec, { lo }) })} />
+          <NumField label="Longest gap" suffix="s" min={0} max={1200} value={p.profileDelaySec[1]} onChange={(hi) => edit({ profileDelaySec: setRange(p.profileDelaySec, { hi }) })} />
+          <NumField label="Requests a day" min={50} max={200000} value={p.profileDailyCap} onChange={(profileDailyCap) => edit({ profileDailyCap })} />
+          <NumField label="At the same time" min={1} max={8} value={p.profileParallel ?? 1} onChange={(profileParallel) => edit({ profileParallel })} />
         </div>
       )}
     </div>
