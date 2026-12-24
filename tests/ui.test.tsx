@@ -22,7 +22,8 @@ import {
   withActionPreset,
   withDeepPreset,
 } from '../src/ui/model';
-import { Num } from '../src/ui/components';
+import { Card, Num } from '../src/ui/components';
+import { act } from 'preact/test-utils';
 import { VirtualList } from '../src/ui/vlist';
 import { ReviewRow } from '../src/ui/screens/review';
 
@@ -192,6 +193,21 @@ describe('pacing and state text', () => {
 });
 
 describe('components', () => {
+  it('folds a titled card and remembers it', () => {
+    const el = document.createElement('div');
+    render(<Card title="Fold test"><p class="body">hi</p></Card>, el);
+    const btn = el.querySelector<HTMLButtonElement>('.card__fold')!;
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    act(() => btn.click());
+    expect(el.querySelector('.body')).toBeNull();
+    render(null, el);
+    render(<Card title="Fold test"><p class="body">hi</p></Card>, el);
+    expect(el.querySelector('.body')).toBeNull();
+    act(() => el.querySelector<HTMLButtonElement>('.card__fold')!.click());
+    expect(el.querySelector('.body')).not.toBeNull();
+    render(null, el);
+  });
+
   it('renders only the visible window of a long list', () => {
     const el = document.createElement('div');
     document.body.append(el);

@@ -1,4 +1,5 @@
 // Small shared building blocks.
+import { signal } from '@preact/signals';
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon, type IconName } from './icons';
@@ -314,16 +315,63 @@ export function NumField(props: { label: string; value: number; min?: number; ma
   );
 }
 
-export function Card({ title, children, actions, id, tone }: { title?: string; children: ComponentChildren; actions?: ComponentChildren; id?: string; tone?: Tone }) {
+const FOLD_KEY = 'icn:folded';
+const folded = signal<Set<string>>(
+  (() => {
+    try {
+      return new Set<string>(JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]'));
+    } catch {
+      return new Set<string>();
+    }
+  })(),
+);
+const setFolded = (key: string, on: boolean) => {
+  const next = new Set(folded.value);
+  if (on) next.add(key);
+  else next.delete(key);
+  folded.value = next;
+  try {
+    localStorage.setItem(FOLD_KEY, JSON.stringify([...next]));
+  } catch {}
+};
+
+/** A titled card folds open and shut from its header; the choice is remembered. */
+export function Card({
+  title,
+  children,
+  actions,
+  id,
+  tone,
+  fold = true,
+}: {
+  title?: string;
+  children: ComponentChildren;
+  actions?: ComponentChildren;
+  id?: string;
+  tone?: Tone;
+  fold?: boolean;
+}) {
+  const key = id ?? title ?? '';
+  const canFold = fold && !!title;
+  const shut = canFold && folded.value.has(key);
+  const cls = ['card', tone && `card--${tone}`, shut && 'is-folded'].filter(Boolean).join(' ');
   return (
-    <section class={tone ? `card card--${tone}` : 'card'} id={id} aria-label={title}>
+    <section class={cls} id={id} aria-label={title}>
       {(title || actions) && (
         <header class="card__head">
-          {title && <h2 class="card__title">{title}</h2>}
+          {title &&
+            (canFold ? (
+              <button type="button" class="card__fold" aria-expanded={!shut} onClick={() => setFolded(key, !shut)}>
+                <Icon name="chevron" size={16} class="card__chev" />
+                <h2 class="card__title">{title}</h2>
+              </button>
+            ) : (
+              <h2 class="card__title">{title}</h2>
+            ))}
           {actions}
         </header>
       )}
-      {children}
+      {!shut && children}
     </section>
   );
 }
