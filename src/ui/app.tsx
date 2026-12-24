@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Badge, Toasts } from './components';
 import { AppMark, Icon, type IconName } from './icons';
 import { activeRun, busy, ensureData, isOpen, nowTick, route, scanRunning, settings, settingsLoaded, theme, type Route } from './state';
+import { AboutScreen } from './screens/about';
 import { HistoryScreen } from './screens/history';
 import { QueueScreen } from './screens/queue';
 import { ReviewScreen } from './screens/review';
@@ -16,6 +17,7 @@ const NAV: { id: Route; label: string; icon: IconName }[] = [
   { id: 'queue', label: 'Queue', icon: 'queue' },
   { id: 'history', label: 'History', icon: 'history' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
+  { id: 'about', label: 'About', icon: 'info' },
 ];
 
 const SCREENS: Record<Route, () => preact.JSX.Element> = {
@@ -25,6 +27,7 @@ const SCREENS: Record<Route, () => preact.JSX.Element> = {
   queue: QueueScreen,
   history: HistoryScreen,
   settings: SettingsScreen,
+  about: AboutScreen,
 };
 
 function NavItems({ kind }: { kind: 'side' | 'tabbar' }) {

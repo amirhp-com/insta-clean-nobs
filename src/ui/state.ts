@@ -24,7 +24,7 @@ export const svc = (): Services => {
 /** the scan loop is alive, also while it waits out a cooldown; false until the services are up */
 export const scannerLive = (): boolean => services?.scanner.running ?? false;
 
-export type Route = 'welcome' | 'review' | 'scan' | 'queue' | 'history' | 'settings';
+export type Route = 'welcome' | 'review' | 'scan' | 'queue' | 'history' | 'settings' | 'about';
 
 export const route = signal<Route>('review');
 export const isOpen = signal(false);

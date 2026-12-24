@@ -352,7 +352,7 @@
 .tabbar {
   grid-area: tabbar;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   background: var(--surface);
   border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -3135,4 +3135,130 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* about */
+.about__hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.about__name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.about__ver,
+.about__desc {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.about__ver strong {
+  color: var(--fg);
+}
+
+.about__facts {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.about__facts > div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.about__facts dt {
+  color: var(--muted);
+}
+
+.about__facts dd {
+  margin: 0;
+}
+
+.about__facts a {
+  color: var(--primary-fg);
+  font-weight: 600;
+}
+
+.about__links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+
+.about__link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 10px);
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.about__link:hover {
+  border-color: var(--border-strong);
+  background: var(--row-hover, transparent);
+}
+
+.about__ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--primary-subtle);
+  color: var(--primary-fg);
+}
+
+.about__txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+
+.about__txt span {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.about__go {
+  flex: none;
+  color: var(--muted);
+}
+
+.about__debug {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.about__note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  text-align: center;
 }

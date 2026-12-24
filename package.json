@@ -1,6 +1,6 @@
 {
   "name": "insta-clean-nobs",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "description": "Find and clean ghost followers on Instagram from your own browser. No server, no login sharing.",
   "license": "MIT",
   "private": true,
